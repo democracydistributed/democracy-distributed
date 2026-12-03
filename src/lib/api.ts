@@ -3,6 +3,7 @@
 // These are RELATIVE paths that hit our own origin and are proxied to the live
 // gateway by a Next.js rewrite (see next.config.mjs). This sidesteps the gateway's
 // broken CORS headers, which block direct browser fetches.
+import type { ActivityData } from './activity';
 import type { ItemRecordData, ItemsResponse, OrgsResponse, PeopleResponse, ProjectRecordData, ProjectsResponse, SuggestionsResponse, TraceData } from './types';
 
 const BASE = '/api/gateway';
@@ -118,6 +119,36 @@ export async function fetchSuggestions(orgId: string): Promise<SuggestionsRespon
   const data = await res.json();
   if (!data || !Array.isArray(data.suggestions)) throw new Error('Unexpected response shape');
   return data;
+}
+
+/** Meetings, agendas and decisions for the Activity tab (src/app/api/activity). */
+export async function fetchActivity(orgId: string): Promise<ActivityData> {
+  const res = await gatewayFetch(`/api/activity?orgId=${encodeURIComponent(orgId)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
+  const data = await res.json();
+  if (!data || !Array.isArray(data.meetings) || !Array.isArray(data.events)) throw new Error('Unexpected response shape');
+  return data;
+}
+
+export interface NewMeeting {
+  orgId: string;
+  subject: string;
+  /** ISO date-time. */
+  start: string;
+  /** ISO date-time, after start. */
+  end?: string;
+  location?: string;
+}
+
+export async function postMeeting(payload: NewMeeting): Promise<{ id: string }> {
+  const res = await gatewayFetch('/api/meetings', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  return { id: data.id };
 }
 
 export interface NewSuggestion {

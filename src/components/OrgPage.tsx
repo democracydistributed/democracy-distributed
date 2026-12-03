@@ -19,11 +19,12 @@ import ItemsTab from './tabs/ItemsTab';
 import ProjectsTab from './tabs/ProjectsTab';
 import PeopleTab from './tabs/PeopleTab';
 import SuggestionsTab from './tabs/SuggestionsTab';
+import ActivityTab from './tabs/ActivityTab';
 
 // D3 reads window during render, so keep the chart client-only.
 const SankeyChart = dynamic(() => import('./SankeyChart'), { ssr: false });
 
-type Tab = 'finances' | 'suggestions' | 'items' | 'rules' | 'projects' | 'people';
+type Tab = 'finances' | 'suggestions' | 'items' | 'rules' | 'projects' | 'people' | 'activity';
 
 const GOV_TABS: { id: Tab; label: string }[] = [
   { id: 'finances', label: 'Finances' },
@@ -41,6 +42,7 @@ const COMMUNITY_TABS: { id: Tab; label: string }[] = [
   { id: 'finances', label: 'Finances' },
   { id: 'rules', label: 'Rules' },
   { id: 'people', label: 'People' },
+  { id: 'activity', label: 'Activity' },
 ];
 
 interface Props {
@@ -214,6 +216,13 @@ export default function OrgPage({ orgId, initialOrg, initialSankey, initialError
 
         {/* PEOPLE */}
         <div className={`tab-pane${activeTab === 'people' ? ' active' : ''}`} role="tabpanel" id="panel-people" aria-labelledby="tab-people">{visited.has('people') ? <PeopleTab orgId={orgId} isCommunity={isCommunity} /> : null}</div>
+
+        {/* ACTIVITY (Community Group orgs only) */}
+        {isCommunity ? (
+          <div className={`tab-pane${activeTab === 'activity' ? ' active' : ''}`} role="tabpanel" id="panel-activity" aria-labelledby="tab-activity">
+            {visited.has('activity') ? <ActivityTab orgId={orgId} /> : null}
+          </div>
+        ) : null}
       </div>
 
       <Footer />

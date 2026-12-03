@@ -1,0 +1,142 @@
+/* Activity tab. Values come from Activity.dc.html; colours use the app's theme
+   variables so they follow the community (light) theme. */
+
+.layout { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.main { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+.side { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+
+.card { background: var(--bg-card); border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.calCard { padding: 20px; gap: 0; }
+
+.h2 { margin: 0; font-size: 20px; font-weight: 500; color: var(--th); }
+.count { color: #9ca3af; }
+.sub { font-size: 13px; color: var(--tm); }
+.rule { height: 1px; background: var(--border); margin: 8px 0; }
+
+/* Empty "no meeting" banner */
+.empty { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: linear-gradient(90deg, rgba(45,212,191,0.07), rgba(226,160,70,0.06)); }
+.emptyIcon { flex: none; width: 52px; height: 52px; border-radius: 12px; background: var(--bg-card); color: var(--th); display: flex; align-items: center; justify-content: center; }
+.emptyText { flex: 1 1 220px; }
+.emptyTitle { font-weight: 500; color: var(--th); }
+
+/* Meetings */
+.dayGroup { display: flex; flex-direction: column; gap: 16px; }
+.dayLabel { font-size: 14px; color: var(--th); }
+.dayLabel b { font-weight: 500; }
+.meetCard { display: flex; flex-wrap: nowrap; gap: 16px; align-items: center; border: 1px solid var(--bhi); border-radius: 12px; padding: 12px; text-decoration: none; color: inherit; }
+a.meetCard:hover { border-color: var(--accent); }
+.dateTile { flex: none; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; text-align: center; border: 1px solid var(--border); display: flex; flex-direction: column; background: linear-gradient(160deg, rgba(45,212,191,0.12), rgba(226,160,70,0.10)); }
+.dateMonth { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.15em; padding: 5px 0; background: #0d1d3a; color: #fff; }
+.dateBody { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.dateDay { font-family: 'Playfair Display', serif; font-weight: 700; font-size: 34px; line-height: 1; color: var(--th); }
+.dateWeek { font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.1em; color: var(--tm); margin-top: 2px; }
+.meetInfo { flex: 1 1 0; display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.meetTitle { font-size: 18px; color: var(--th); }
+.meetTime { font-size: 13px; color: var(--tm); }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.pill, .pillGreen { padding: 3px 10px; border-radius: 999px; font-size: 12px; }
+.pill { background: rgba(0,0,0,0.05); color: var(--tm); }
+.pillGreen { background: rgba(21,128,61,0.1); color: #15803d; }
+
+/* Feed */
+.feedHead { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+.filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.filter, .filterOn { border-radius: 999px; padding: 7px 12px; font-size: 12px; font-family: inherit; cursor: pointer; }
+.filter { border: 1px solid var(--bhi); background: var(--bg-card); color: var(--text); }
+.filter:hover { border-color: var(--accent); }
+.filterOn { border: none; background: var(--teal); color: #0c1428; font-weight: 500; }
+.event { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--border); }
+.dot { flex: none; width: 34px; height: 34px; border-radius: 999px; display: flex; align-items: center; justify-content: center; font-size: 15px; }
+.dot_decision { background: rgba(21,128,61,0.12); color: #15803d; }
+.dot_meeting { background: rgba(45,212,191,0.15); color: var(--teal-text, var(--teal)); }
+.dot_work { background: rgba(124,58,237,0.10); color: #7c3aed; }
+.dot_suggestion { background: rgba(226,160,70,0.15); color: var(--amber-text, var(--amber)); }
+.eventBody { flex: 1; min-width: 0; }
+.eventText { font-size: 14px; color: var(--th); line-height: 1.5; overflow-wrap: anywhere; }
+.eventMeta { font-size: 12px; color: var(--tm); }
+
+/* Calendar */
+.calHead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+.calTitle { font-size: 14px; color: var(--th); }
+.calNav { background: none; border: none; color: var(--teal-text, var(--teal)); font-size: 18px; width: 36px; height: 36px; cursor: pointer; }
+.calGrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.calWeek { font-size: 12px; color: var(--tm); margin-bottom: 4px; }
+.day { height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 10px; font-size: 14px; color: var(--th); }
+.dayMeet { background: rgba(45,212,191,0.12); font-weight: 500; }
+.dayToday { border: 2px solid var(--teal); color: var(--teal-text, var(--teal)); font-weight: 500; }
+.dayDot, .dayDotOff { width: 5px; height: 5px; border-radius: 999px; }
+.dayDot { background: var(--teal-text, var(--teal)); }
+.dayDotOff { background: transparent; }
+.legend { display: flex; gap: 14px; margin-top: 12px; font-size: 11px; color: var(--tm); }
+.legendItem { display: inline-flex; gap: 6px; align-items: center; }
+.legendDot { width: 6px; height: 6px; border-radius: 999px; background: var(--teal-text, var(--teal)); }
+.legendToday { width: 12px; height: 12px; border-radius: 4px; border: 2px solid var(--teal); }
+
+/* So far */
+.sofar { border-radius: 16px; padding: 20px; background: linear-gradient(160deg, rgba(45,212,191,0.18), rgba(226,160,70,0.14) 60%, rgba(124,58,237,0.10)); border: 1px solid rgba(45,212,191,0.4); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.eyebrow { grid-column: 1 / -1; font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.2em; color: var(--teal-text, var(--teal)); }
+.stat { background: color-mix(in srgb, var(--bg-card) 70%, transparent); border-radius: 12px; padding: 14px; text-align: center; }
+.statN { font-family: 'Playfair Display', serif; font-weight: 700; font-size: 30px; color: var(--th); }
+.statL { font-size: 12px; color: var(--tm); }
+
+/* New meeting button + form */
+.headRow { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.newBtn { border: none; border-radius: 999px; padding: 8px 16px; font-size: 13px; font-family: inherit; font-weight: 500; background: var(--teal); color: #0c1428; cursor: pointer; }
+.newBtn:hover { background: var(--teal-l, var(--teal)); }
+.newBtn:disabled { opacity: .6; cursor: default; }
+.cancelBtn { border: 1px solid var(--bhi); border-radius: 999px; padding: 8px 16px; font-size: 13px; font-family: inherit; background: transparent; color: var(--text); cursor: pointer; }
+.form { display: flex; flex-direction: column; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: var(--cdim); }
+.formRow { display: flex; gap: 12px; flex-wrap: wrap; }
+.formRow .field { flex: 1 1 200px; }
+.field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--tm); }
+.field input { font: inherit; font-size: 14px; padding: 9px 10px; border: 1px solid var(--bhi); border-radius: 8px; background: var(--bg-card); color: var(--text); }
+.field input:focus { outline: 2px solid var(--teal); outline-offset: 1px; }
+.formBtns { display: flex; gap: 8px; }
+.formErr { font-size: 13px; color: var(--red); }
+
+/* Date and time chips with small popups */
+.whenRow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.to { font-size: 13px; color: var(--tm); }
+.pop { position: relative; }
+.chip { font: inherit; font-size: 14px; padding: 9px 14px; border: 1px solid var(--bhi); border-radius: 8px; background: var(--bg-card); color: var(--th); cursor: pointer; }
+.chip:hover, .chip[aria-expanded="true"] { border-color: var(--teal); }
+.popBox { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; background: var(--bg-card); border: 1px solid var(--bhi); border-radius: 12px; box-shadow: 0 8px 28px rgba(0,0,0,0.25); }
+.popCal { width: 300px; max-width: calc(100vw - 64px); padding: 12px; }
+.popTimes { width: 130px; max-height: 220px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.time, .timeOn { font: inherit; font-size: 14px; text-align: left; padding: 8px 10px; border: none; border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
+.time:hover { background: rgba(45,212,191,0.12); }
+.timeOn { background: var(--teal); color: #0c1428; font-weight: 500; }
+.field select { font: inherit; font-size: 14px; padding: 9px 10px; border: 1px solid var(--bhi); border-radius: 8px; background: var(--bg-card); color: var(--text); }
+.dayBtn { border: none; background: none; font: inherit; font-size: 14px; cursor: pointer; padding: 0; }
+.dayBtn:hover { background: rgba(45,212,191,0.12); }
+.daySel { background: var(--teal); color: #0c1428; font-weight: 500; }
+.daySel:hover { background: var(--teal); }
+
+/* Show more + faded last card */
+.showRow { display: flex; justify-content: center; gap: 8px; }
+.showMore { border: none; background: none; font: inherit; font-size: 15px; color: var(--tm); padding: 8px 16px; cursor: pointer; }
+.showMore:hover { color: var(--th); }
+.faded { -webkit-mask-image: linear-gradient(to bottom, #000 25%, transparent 95%); mask-image: linear-gradient(to bottom, #000 25%, transparent 95%); pointer-events: none; }
+
+/* Phones: smaller date tile, tighter cards and padding */
+@media (max-width: 520px) {
+  .card { padding: 16px; }
+  .meetCard { gap: 12px; padding: 10px; }
+  .dateTile { width: 68px; height: 68px; border-radius: 8px; }
+  .dateMonth { font-size: 10px; padding: 3px 0; }
+  .dateDay { font-size: 24px; }
+  .dateWeek { font-size: 9px; }
+  .meetTitle { font-size: 16px; }
+  .emptyIcon { width: 44px; height: 44px; }
+}
+
+/* Day filter bar under the calendar */
+.dayFilterBar { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 15px; color: var(--th); }
+.clearBtn { width: 32px; height: 32px; border-radius: 999px; border: none; background: var(--cdim); color: var(--text); font-size: 14px; cursor: pointer; }
+.clearBtn:hover { background: rgba(45,212,191,0.2); }
+.daySel .dayDot { background: #0c1428; }
+
+/* The calendar is a desktop extra; phones skip it */
+@media (max-width: 700px) {
+  .calCard { display: none; }
+}
