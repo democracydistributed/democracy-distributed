@@ -6,12 +6,14 @@
 .date { font-weight: 600; color: var(--th); }
 .time, .place { font-size: 14px; color: var(--tm); margin-top: 2px; }
 .state { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 20px; }
-.live { border-color: #dc2626; }
+.live { border-color: var(--teal); }
 .stateHead { font: 500 12px 'DM Mono', monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--teal-text, var(--teal)); margin-bottom: 8px; }
-.live .stateHead { color: #dc2626; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--teal); margin-right: 8px; animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
 .ended .stateHead { color: var(--tm); }
 .bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin-bottom: 8px; }
-.bar span { display: block; height: 100%; background: #15803d; }
+.bar span { display: block; height: 100%; background: var(--green); }
 .stateLine { color: var(--text); font-size: 15px; }
 .sectionHead { font: 500 12px 'DM Mono', monospace; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tm); margin-bottom: 8px; }
 .sectionHead span { margin-left: 6px; color: var(--th); }
@@ -19,13 +21,16 @@
 .agenda { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--border); }
 .row { border-bottom: 1px solid var(--border); }
 .rowBtn { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 2px; cursor: pointer; }
-.rowBtn:disabled { cursor: default; }
+div.rowBtn { cursor: default; }
 .rowBtn:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .ref { font: 500 12px 'DM Mono', monospace; color: var(--tm); flex: none; }
 .rowTitle { flex: 1; min-width: 0; color: var(--th); font-weight: 600; }
-.status { flex: none; font: 500 11px 'DM Mono', monospace; letter-spacing: 0.1em; }
-.green { color: #15803d; }
-.red { color: #dc2626; }
+.status { flex: none; font: 500 12px 'DM Mono', monospace; letter-spacing: 0.08em; }
+.chev { flex: none; color: var(--tm); font-size: 18px; line-height: 1; transition: transform 0.15s; }
+.chevOpen { transform: rotate(90deg); }
+.place { display: flex; align-items: center; gap: 6px; }
+.green { color: var(--green); }
+.red { color: var(--red); }
 .amber { color: var(--amber-text, #b45309); }
 .grey, .none { color: var(--tm); }
 .rowBody { padding: 0 2px 14px 30px; color: var(--text); font-size: 14px; }

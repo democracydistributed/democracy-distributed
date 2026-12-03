@@ -36,7 +36,12 @@ export default function ActivityTab({ orgId }: { orgId: string }) {
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
-  const [now] = useState(() => new Date());
+  const [now, setNow] = useState(() => new Date());
+  // Re-check the clock every minute so a meeting moves from Coming up to Happening now while the tab stays open.
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
   const [cursor, setCursor] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
   const [data, setData] = useState<ActivityData>(EMPTY_ACTIVITY);
   const [meetingsError, setMeetingsError] = useState<string | null>(null);
@@ -55,23 +60,42 @@ export default function ActivityTab({ orgId }: { orgId: string }) {
   const [justAdded, setJustAdded] = useState<ActivityMeeting[]>([]);
   const allMeetings = useMemo(() => [...data.meetings, ...justAdded.filter((j) => !data.meetings.some((m) => m.id === j.id))], [data.meetings, justAdded]);
   // Which meeting's panel is open. Kept in the URL (?meeting=) so a meeting can be linked to.
-  const [openId, setOpenId] = useState<string | null>(() =>
-    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('meeting'),
-  );
+  // Read after mount (not during render) so the server and browser render the same first paint.
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const pushedRef = useRef(false);
+  useEffect(() => {
+    const read = () => setOpenId(new URLSearchParams(window.location.search).get('meeting'));
+    read();
+    window.addEventListener('popstate', read); // the phone's back button closes the panel
+    return () => window.removeEventListener('popstate', read);
+  }, []);
   const setMeetingParam = (id: string | null) => {
-    setOpenId(id);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set('meeting', id);
-    else url.searchParams.delete('meeting');
-    window.history.replaceState(null, '', url);
+    if (id) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('meeting', id);
+      window.history.pushState(null, '', url);
+      pushedRef.current = true;
+      setOpenId(id);
+    } else if (pushedRef.current) {
+      pushedRef.current = false;
+      window.history.back(); // popstate then clears openId
+    } else {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('meeting');
+      window.history.replaceState(null, '', url);
+      setOpenId(null);
+    }
   };
   const openMeeting = allMeetings.find((m) => m.id === openId) ?? null;
+  const meetingMissing = !!openId && !openMeeting && loaded;
   const loadActivity = () => setReloads((n) => n + 1);
 
   // Meetings, agendas and decisions. ?demo=1 swaps in the mockup's sample content instead.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('demo') === '1') {
       setData(demoActivity());
+      setLoaded(true);
       return;
     }
     let alive = true;
@@ -80,8 +104,13 @@ export default function ActivityTab({ orgId }: { orgId: string }) {
         if (!alive) return;
         setData(d);
         setMeetingsError(null);
+        setLoaded(true);
       })
-      .catch((e: Error) => alive && setMeetingsError(e.message));
+      .catch((e: Error) => {
+        if (!alive) return;
+        setMeetingsError(e.message);
+        setLoaded(true);
+      });
     return () => {
       alive = false;
     };
@@ -261,7 +290,7 @@ export default function ActivityTab({ orgId }: { orgId: string }) {
         </section>
 
       </aside>
-      <MeetingPanel meeting={openMeeting} orgId={orgId} now={now} onClose={() => setMeetingParam(null)} />
+      <MeetingPanel meeting={openMeeting} missing={meetingMissing} orgId={orgId} now={now} onClose={() => setMeetingParam(null)} />
     </div>
   );
 }
@@ -497,6 +526,9 @@ function MeetingCard({ m, onOpen, faded = false }: { m: ActivityMeeting; onOpen:
       }}
     >
       {body}
+      <span className={s.meetChev} aria-hidden="true">
+        ›
+      </span>
     </div>
   );
 }

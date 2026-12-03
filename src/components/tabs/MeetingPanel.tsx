@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { daysUntilLabel, fmtLongDate, fmtTimeRange, meetingPhase, monthShort, weekdayShort, type ActivityMeeting, type AgendaEntry } from '@/lib/activity';
+import { daysUntilLabel, fmtLongDate, fmtShortDate, fmtTimeRange, meetingPhase, monthShort, weekdayShort, type ActivityMeeting, type AgendaEntry } from '@/lib/activity';
 import s from './MeetingPanel.module.css';
 
 const CORTEZA_MEETING_RECORD_URL = 'https://app.democracydistributed.com/compose/ns/DD/pages/404424858764640257/record';
@@ -9,13 +9,13 @@ const CORTEZA_MEETING_RECORD_URL = 'https://app.democracydistributed.com/compose
 const STATUS_TONE: Record<string, string> = { Agreed: 'green', 'Not agreed': 'red', 'Needs more work': 'amber', Parked: 'grey', Noted: 'grey', Withdrawn: 'grey' };
 
 /** Read-only detail for one meeting, in the same right-hand drawer shell the rest of the app uses. */
-export default function MeetingPanel({ meeting, orgId, now, onClose }: { meeting: ActivityMeeting | null; orgId: string; now: Date; onClose: () => void }) {
+export default function MeetingPanel({ meeting, missing = false, orgId, now, onClose }: { meeting: ActivityMeeting | null; missing?: boolean; orgId: string; now: Date; onClose: () => void }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [shareState, setShareState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const shareTimer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(shareTimer.current), []);
   const [openRow, setOpenRow] = useState<string | null>(null);
-  const open = !!meeting;
+  const open = !!meeting || missing;
 
   useEffect(() => {
     if (!open) return;
@@ -36,9 +36,8 @@ export default function MeetingPanel({ meeting, orgId, now, onClose }: { meeting
   const agenda = m?.agenda ?? [];
   const total = agenda.length;
   const agreed = agenda.filter((a) => a.status === 'Agreed').length;
-  const discussed = agenda.filter((a) => a.status).length;
 
-  const head = phase === 'ended' ? 'This meeting has ended' : phase === 'live' ? 'Happening now' : m ? `Coming up · ${daysUntilLabel(m.start, now)}` : '';
+  const head = phase === 'ended' ? (m ? `Ended · ${fmtShortDate(m.start)}` : '') : phase === 'live' ? 'Happening now' : m ? `Coming up · ${daysUntilLabel(m.start, now)}` : '';
   // Only a finished or live meeting has an outcome to report; the agenda itself is described once, below.
   const line = phase !== 'upcoming' && total ? `${agreed} of ${total} item${total === 1 ? '' : 's'} agreed.` : null;
 
@@ -73,6 +72,13 @@ export default function MeetingPanel({ meeting, orgId, now, onClose }: { meeting
         <button ref={closeRef} className="drw-close" onClick={onClose} aria-label="Close meeting">
           ✕
         </button>
+        {missing && !m ? (
+          <div className="drw-head">
+            <div className="drw-eyebrow">Meeting</div>
+            <div className="drw-title">Meeting not found</div>
+            <p className={s.empty}>This meeting may have been removed, or the link is wrong.</p>
+          </div>
+        ) : null}
         {m && d ? (
           <>
             <div className="drw-head">
@@ -89,29 +95,32 @@ export default function MeetingPanel({ meeting, orgId, now, onClose }: { meeting
                 <div>
                   <div className={s.date}>{fmtLongDate(m.start)}</div>
                   <div className={s.time}>{fmtTimeRange(m.start, m.end)}</div>
-                  {m.location ? <div className={s.place}>{m.location}</div> : null}
+                  {m.location ? <Place text={m.location} /> : null}
                 </div>
               </div>
 
               <div className={`${s.state} ${s[phase]}`}>
-                <div className={s.stateHead}>{head}</div>
+                <div className={s.stateHead}>
+                  {phase === 'live' ? <i className={s.dot} aria-hidden="true" /> : null}
+                  {head}
+                </div>
                 {phase !== 'upcoming' && total > 0 ? (
                   <div className={s.bar} aria-hidden="true">
-                    <span style={{ width: `${Math.round((discussed / total) * 100)}%` }} />
+                    <span style={{ width: `${Math.round((agreed / total) * 100)}%` }} />
                   </div>
                 ) : null}
                 {line ? <div className={s.stateLine}>{line}</div> : null}
               </div>
 
-              <div className={s.sectionHead}>
-                Agenda <span>{total}</span>
-              </div>
+              <h3 className={s.sectionHead}>
+                Agenda {total > 0 ? <span>{total}</span> : null}
+              </h3>
               {total === 0 ? (
-                <div className={s.empty}>No agenda yet.</div>
+                <div className={s.empty}>{phase === 'ended' ? 'No agenda was recorded.' : 'Nothing on the agenda yet.'}</div>
               ) : (
                 <ol className={s.agenda}>
                   {agenda.map((a, i) => (
-                    <AgendaRow key={a.id} a={a} n={i + 1} orgId={orgId} open={openRow === a.id} onToggle={() => setOpenRow(openRow === a.id ? null : a.id)} />
+                    <AgendaRow key={a.id} a={a} n={i + 1} orgId={orgId} phase={phase} open={openRow === a.id} onToggle={() => setOpenRow(openRow === a.id ? null : a.id)} />
                   ))}
                 </ol>
               )}
@@ -141,21 +150,52 @@ export default function MeetingPanel({ meeting, orgId, now, onClose }: { meeting
   );
 }
 
-function AgendaRow({ a, n, orgId, open, onToggle }: { a: AgendaEntry; n: number; orgId: string; open: boolean; onToggle: () => void }) {
+/** The place line: a pin, and a real link when the location is a web address. */
+function Place({ text }: { text: string }) {
+  const isUrl = /^https?:\/\/\S+$/i.test(text.trim());
+  return (
+    <div className={s.place}>
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z" />
+        <circle cx="12" cy="10" r="2.5" />
+      </svg>
+      {isUrl ? (
+        <a href={text.trim()} target="_blank" rel="noopener noreferrer" className={s.link}>
+          {text.trim()}
+        </a>
+      ) : (
+        <span>{text}</span>
+      )}
+    </div>
+  );
+}
+
+function AgendaRow({ a, n, orgId, phase, open, onToggle }: { a: AgendaEntry; n: number; orgId: string; phase: string; open: boolean; onToggle: () => void }) {
   const tone = a.status ? (STATUS_TONE[a.status] ?? 'grey') : 'none';
   const expandable = !!a.notes || !!a.suggestionId;
+  const label = a.status ? a.status.toUpperCase() : phase === 'ended' ? 'NOT DISCUSSED' : 'TO DISCUSS';
+  const rowInner = (
+    <>
+      <span className={s.ref}>{String(n).padStart(2, '0')}</span>
+      <span className={s.rowTitle}>{a.title}</span>
+      <span className={`${s.status} ${s[tone]}`}>{label}</span>
+    </>
+  );
   return (
     <li className={s.row}>
-      <button className={s.rowBtn} onClick={onToggle} aria-expanded={expandable ? open : undefined} disabled={!expandable}>
-        <span className={s.ref}>{String(n).padStart(2, '0')}</span>
-        <span className={s.rowTitle}>{a.title}</span>
-        <span className={`${s.status} ${s[tone]}`}>{a.status ? a.status.toUpperCase() : 'UP NEXT'}</span>
-      </button>
+      {expandable ? (
+        <button className={s.rowBtn} onClick={onToggle} aria-expanded={open}>
+          {rowInner}
+          <span className={`${s.chev}${open ? ` ${s.chevOpen}` : ''}`} aria-hidden="true">›</span>
+        </button>
+      ) : (
+        <div className={s.rowBtn}>{rowInner}</div>
+      )}
       {open ? (
         <div className={s.rowBody}>
           {a.notes ? <p>{a.notes}</p> : null}
           {a.suggestionId ? (
-            <a href={`/org/${orgId}?tab=suggestions&suggestion=${a.suggestionId}`} className={s.link}>
+            <a href={`/org/${encodeURIComponent(orgId)}?tab=suggestions&suggestion=${encodeURIComponent(a.suggestionId)}`} className={s.link}>
               Open the suggestion →
             </a>
           ) : null}
