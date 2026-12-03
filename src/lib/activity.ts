@@ -11,6 +11,8 @@ import { suggestionHeadline } from './text';
 /** One agenda entry: a row of Item_Meeting_Connection pointing at a Suggestion. */
 export interface AgendaEntry {
   id: string;
+  /** The Suggestion this entry is about, when it has one. */
+  suggestionId: string | null;
   order: number | null;
   title: string;
   /** Agreed, Not agreed, Needs more work, Parked, Noted or Withdrawn. Null until discussed. */
@@ -140,6 +142,30 @@ export function timeSlots(extra?: string): string[] {
   const slots = Array.from({ length: 48 }, (_, i) => `${pad2(Math.floor(i / 2))}:${i % 2 ? '30' : '00'}`);
   if (extra && !slots.includes(extra)) slots.push(extra);
   return slots.sort();
+}
+
+export type MeetingPhase = 'upcoming' | 'live' | 'ended';
+
+/** Where a meeting is in time, worked out from the clock (nothing is stored). Without an end time,
+ *  a meeting counts as live for two hours after it starts. */
+export function meetingPhase(m: { start: string; end?: string | null }, now: Date): MeetingPhase {
+  const start = Date.parse(m.start);
+  if (start > now.getTime()) return 'upcoming';
+  const end = m.end && Date.parse(m.end) > start ? Date.parse(m.end) : start + 2 * 3600_000;
+  return now.getTime() < end ? 'live' : 'ended';
+}
+
+/** "Today", "Tomorrow" or "In 5 days", by calendar day. */
+export function daysUntilLabel(startIso: string, now: Date): string {
+  const a = new Date(startIso);
+  const days = Math.round((new Date(a.getFullYear(), a.getMonth(), a.getDate()).getTime() - new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()) / 86400000);
+  return days <= 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+}
+
+/** "Friday, November 27, 2026" */
+export function fmtLongDate(iso: string): string {
+  const d = new Date(iso);
+  return `${weekdayName(d.getDay())}, ${monthName(d.getMonth())} ${d.getDate()}, ${d.getFullYear()}`;
 }
 
 /** Stable key for matching a calendar cell to a meeting day. */

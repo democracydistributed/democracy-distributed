@@ -24,7 +24,8 @@
 .dayLabel { font-size: 14px; color: var(--th); }
 .dayLabel b { font-weight: 500; }
 .meetCard { display: flex; flex-wrap: nowrap; gap: 16px; align-items: center; border: 1px solid var(--bhi); border-radius: 12px; padding: 12px; text-decoration: none; color: inherit; }
-a.meetCard:hover { border-color: var(--accent); }
+a.meetCard:hover, .meetCard[role='button']:hover { border-color: var(--accent); cursor: pointer; }
+.meetCard:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 .dateTile { flex: none; width: 96px; height: 96px; border-radius: 10px; overflow: hidden; text-align: center; border: 1px solid var(--border); display: flex; flex-direction: column; background: linear-gradient(160deg, rgba(45,212,191,0.12), rgba(226,160,70,0.10)); }
 .dateMonth { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.15em; padding: 5px 0; background: #0d1d3a; color: #fff; }
 .dateBody { flex: 1; display: flex; flex-direction: column; justify-content: center; }

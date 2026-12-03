@@ -26,6 +26,7 @@ import {
   type ActivityMeeting,
 } from '@/lib/activity';
 import type { Suggestion } from '@/lib/types';
+import MeetingPanel from './MeetingPanel';
 import s from './ActivityTab.module.css';
 
 const ICON: Record<ActivityKind, string> = { decision: '✓', meeting: '◷', work: '■', suggestion: '✎' };
@@ -47,12 +48,24 @@ export default function ActivityTab({ orgId }: { orgId: string }) {
   const dayFilter = dayDate ? dayKey(dayDate) : null;
   // How many of each list are showing. "Show more" raises them.
   const [pastShown, setPastShown] = useState(2);
-  const [upcomingShown, setUpcomingShown] = useState(5);
+  const [upcomingShown, setUpcomingShown] = useState(2);
   const FEED_START = 5;
   const [feedShown, setFeedShown] = useState(FEED_START);
   // Meetings saved in this visit. Shown straight away, in case the refreshed list doesn't include them yet.
   const [justAdded, setJustAdded] = useState<ActivityMeeting[]>([]);
   const allMeetings = useMemo(() => [...data.meetings, ...justAdded.filter((j) => !data.meetings.some((m) => m.id === j.id))], [data.meetings, justAdded]);
+  // Which meeting's panel is open. Kept in the URL (?meeting=) so a meeting can be linked to.
+  const [openId, setOpenId] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('meeting'),
+  );
+  const setMeetingParam = (id: string | null) => {
+    setOpenId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('meeting', id);
+    else url.searchParams.delete('meeting');
+    window.history.replaceState(null, '', url);
+  };
+  const openMeeting = allMeetings.find((m) => m.id === openId) ?? null;
   const loadActivity = () => setReloads((n) => n + 1);
 
   // Meetings, agendas and decisions. ?demo=1 swaps in the mockup's sample content instead.
@@ -152,10 +165,10 @@ export default function ActivityTab({ orgId }: { orgId: string }) {
             </div>
           ) : (
             <>
-              {upcoming.slice(0, upcomingShown).map((m) => (
-                <MeetingCard key={m.id} m={m} />
+              {upcoming.slice(0, upcomingShown).map((m, i, shown) => (
+                <MeetingCard key={m.id} m={m} onOpen={() => setMeetingParam(m.id)} faded={upcoming.length > upcomingShown && i === shown.length - 1} />
               ))}
-              <ShowMore shown={upcomingShown} initial={5} total={upcoming.length} onMore={() => setUpcomingShown((n) => n + 10)} onLess={() => setUpcomingShown(5)} />
+              <ShowMore shown={upcomingShown} initial={2} total={upcoming.length} onMore={() => setUpcomingShown((n) => n + 10)} onLess={() => setUpcomingShown(2)} />
             </>
           )}
 
@@ -175,7 +188,7 @@ export default function ActivityTab({ orgId }: { orgId: string }) {
                 <span className={s.sub}>{weekdayName(g.date.getDay())}</span>
               </div>
               {g.meetings.map((m, mi) => (
-                <MeetingCard key={m.id} m={m} faded={past.length > pastShown && gi === pastByDay.length - 1 && mi === g.meetings.length - 1} />
+                <MeetingCard key={m.id} m={m} onOpen={() => setMeetingParam(m.id)} faded={past.length > pastShown && gi === pastByDay.length - 1 && mi === g.meetings.length - 1} />
               ))}
             </div>
           ))}
@@ -248,6 +261,7 @@ export default function ActivityTab({ orgId }: { orgId: string }) {
         </section>
 
       </aside>
+      <MeetingPanel meeting={openMeeting} orgId={orgId} now={now} onClose={() => setMeetingParam(null)} />
     </div>
   );
 }
@@ -438,7 +452,7 @@ function ShowMore({ shown, initial, total, onMore, onLess }: { shown: number; in
   );
 }
 
-function MeetingCard({ m, faded = false }: { m: ActivityMeeting; faded?: boolean }) {
+function MeetingCard({ m, onOpen, faded = false }: { m: ActivityMeeting; onOpen: () => void; faded?: boolean }) {
   const cardClass = `${s.meetCard}${faded ? ` ${s.faded}` : ''}`;
   const d = new Date(m.start);
   const body = (
@@ -469,12 +483,21 @@ function MeetingCard({ m, faded = false }: { m: ActivityMeeting; faded?: boolean
       </div>
     </>
   );
-  return m.href ? (
-    <a className={cardClass} href={m.href}>
+  return (
+    <div
+      className={cardClass}
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen();
+        }
+      }}
+    >
       {body}
-    </a>
-  ) : (
-    <div className={cardClass}>{body}</div>
+    </div>
   );
 }
 

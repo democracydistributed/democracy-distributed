@@ -70,6 +70,7 @@ export async function GET(req: NextRequest) {
         const order = r.values.Order !== undefined && r.values.Order !== '' ? Number(r.values.Order) : null;
         const entry: AgendaEntry = {
           id: r.recordID,
+          suggestionId,
           order: Number.isFinite(order) ? order : null,
           title: title ?? r.values.Item_Subject ?? 'Agenda item',
           status: r.values.Status || null,
