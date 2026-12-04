@@ -309,3 +309,19 @@
 .contributeLink:hover {
   text-decoration: underline;
 }
+/* A gap in the data: a small dashed chip, like "+ Add team" on a suggestion. */
+.contributeChip {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  font-family: 'DM Mono', monospace;
+  font-size: 12px;
+  color: var(--tm);
+  text-decoration: none;
+}
+.contributeChip:hover,
+.contributeChip:focus-visible {
+  color: var(--text);
+  border-color: var(--teal-text, var(--teal));
+}

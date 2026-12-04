@@ -63,10 +63,10 @@ export default async function ProjectPage({ params }: { params: { id: string } }
           </div>
         ) : null}
 
-        {/* Authorized by — the parent Item; links back to the item record */}
+        {/* Traces From — the parent Item; links back to the item record */}
         {item && item.itemId ? (
           <div className={styles.section}>
-            <div className="sec-lbl">Authorized by</div>
+            <div className="sec-lbl">Traces From</div>
             <Link className={styles.card} href={`/item/${encodeURIComponent(item.itemId)}`} style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}>
               <div className={styles.cardTop}>
                 <span className={styles.cardTitle}>{item.subject || 'Item'}</span>
@@ -79,7 +79,17 @@ export default async function ProjectPage({ params }: { params: { id: string } }
               ) : null}
             </Link>
           </div>
-        ) : null}
+        ) : (
+          <div className={styles.section}>
+            <div className="sec-lbl">Traces From</div>
+            <p className={styles.emptyNote}>
+              Not linked yet{' '}
+              <a className={styles.contributeChip} href="/contribute" title="Help link the decision behind this project">
+                + Link decision
+              </a>
+            </p>
+          </div>
+        )}
 
         {/* Money traced — Ledger entries where Ledger.Project = this project */}
         <div className={styles.section}>
