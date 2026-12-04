@@ -2,6 +2,7 @@
 
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { fetchTeams, setSuggestionTeam } from '@/lib/api';
 import { fmtProjectDate, SHOW_SUGGESTION_STATUS, suggestionHeadline } from '@/lib/text';
 import type { Suggestion } from '@/lib/types';
 import VoteControl from './VoteControl';
@@ -27,6 +28,7 @@ export default function SuggestionPanel({
   onClose,
   onStep,
   onVote,
+  onTeamSet,
   votingIds,
 }: {
   /** The org page this tab is on; the share link points back to it. */
@@ -36,6 +38,8 @@ export default function SuggestionPanel({
   onClose: () => void;
   onStep: (d: number) => void;
   onVote: (s: Suggestion, dir: 'up' | 'down') => void;
+  /** Called once a team has been saved, so the list and filter pills update too. */
+  onTeamSet: (s: Suggestion, team: string) => void;
   /** Suggestions with a vote still being saved. */
   votingIds: Set<string>;
 }) {
@@ -48,6 +52,37 @@ export default function SuggestionPanel({
   }, [closing, onClose]);
 
   const closeRef = useRef<HTMLButtonElement>(null);
+
+  // "+ Add team": for a suggestion with no team, anyone can pick one from the org's teams.
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [teams, setTeams] = useState<{ id: string; name: string }[] | null>(null);
+  const [teamBusy, setTeamBusy] = useState(false);
+  const [teamError, setTeamError] = useState<string | null>(null);
+  const currentId = list[index]?.suggestionId;
+  // Stepping to another suggestion closes the picker.
+  useEffect(() => {
+    setPickerOpen(false);
+    setTeamError(null);
+  }, [currentId]);
+  const openPicker = () => {
+    setPickerOpen((o) => !o);
+    setTeamError(null);
+    if (!teams) fetchTeams(orgId).then(setTeams).catch((e: Error) => setTeamError(e.message || 'Could not load teams.'));
+  };
+  const chooseTeam = async (sugg: Suggestion, teamId: string) => {
+    if (!sugg.suggestionId || teamBusy) return;
+    setTeamBusy(true);
+    setTeamError(null);
+    try {
+      const r = await setSuggestionTeam(sugg.suggestionId, teamId);
+      if (r.department) onTeamSet(sugg, r.department);
+      setPickerOpen(false);
+    } catch (e) {
+      setTeamError((e as Error).message || 'Could not save the team.');
+    } finally {
+      setTeamBusy(false);
+    }
+  };
 
   // Share: the deep link (?tab=suggestions&suggestion=<id>) that opens this panel on load.
   // On phones and tablets (touch as the main input) it opens the device's native share sheet.
@@ -180,6 +215,25 @@ export default function SuggestionPanel({
             ) : null}
             {submitted ? <span>{submitted}</span> : null}
             {s.department || s.category ? <span className="sugg-chip">{s.department || s.category}</span> : null}
+            {!s.department && s.suggestionId ? (
+              <span className="sugg-team-add">
+                <button type="button" className="sugg-chip sugg-chip-add" aria-expanded={pickerOpen} onClick={openPicker}>
+                  + Add team
+                </button>
+                {pickerOpen ? (
+                  <div className="sugg-team-menu" role="listbox" aria-label="Choose a team">
+                    {!teams && !teamError ? <div className="sugg-team-note">Loading teams…</div> : null}
+                    {teams && teams.length === 0 ? <div className="sugg-team-note">This organization has no teams set up yet.</div> : null}
+                    {teams?.map((t) => (
+                      <button key={t.id} type="button" role="option" aria-selected={false} disabled={teamBusy} onClick={() => chooseTeam(s, t.id)}>
+                        {t.name}
+                      </button>
+                    ))}
+                    {teamError ? <div className="sugg-team-note sugg-team-err">{teamError}</div> : null}
+                  </div>
+                ) : null}
+              </span>
+            ) : null}
             {SHOW_SUGGESTION_STATUS && s.status ? <span className="sugg-status">{s.status}</span> : null}
           </div>
 

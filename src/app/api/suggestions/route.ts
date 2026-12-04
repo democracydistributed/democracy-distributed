@@ -4,6 +4,7 @@ import { authorLabel } from '@/lib/reactions-server';
 import { getAnonId, peekAnonId } from '@/lib/anon-id';
 import { createVote, findMyVotes, SUGGESTION_MODULE_ID } from '@/lib/votes-server';
 import { guessTeamName } from '@/lib/suggestion-team';
+import { loadDepartments } from '@/lib/suggestion-departments';
 
 // The one write path for new Suggestions, logged in or not
 // (Documentation/feedback-write-path-spec_v4.md). Replaces the old public
@@ -12,25 +13,7 @@ import { guessTeamName } from '@/lib/suggestion-team';
 export const dynamic = 'force-dynamic';
 
 const ORGANIZATION_MODULE_ID = '387847963242790913';
-const DEPARTMENT_MODULE_ID = '406759284152467457';
 
-type Dept = { id: string; name: string; parentId: string | null };
-
-/** The org's own active Departments/Teams (one query). Used to turn a guessed team name into
- *  a record ID on create, and record IDs back into names on read. Never throws: the team is a
- *  nicety, so a failed lookup just means no team shows or gets set. */
-async function loadDepartments(identity: Awaited<ReturnType<typeof getWriteIdentity>>, orgId: string): Promise<Dept[]> {
-  try {
-    const recs = await findRecords(identity, DEPARTMENT_MODULE_ID, `Organization='${orgId}'`, { limit: 200 });
-    return recs
-      .filter((r) => r.values.Department_Name && (!r.values.Status || r.values.Status === 'Active'))
-      .map((r) => ({ id: r.recordID, name: r.values.Department_Name, parentId: r.values.Parent_Department || null }));
-  } catch (e) {
-    if (e instanceof ReauthRequired) throw e;
-    console.error('[api/suggestions] could not load departments (continuing without teams):', e);
-    return [];
-  }
-}
 // Site-wide feedback (the footer form) has no org page, so it's filed here.
 const DD_CENTRAL_ORG_ID = '394662382766391297';
 
