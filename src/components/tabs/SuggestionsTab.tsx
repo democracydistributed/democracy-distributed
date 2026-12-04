@@ -233,7 +233,6 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
           index={openIndex}
           onClose={() => setOpenKey(null)}
           onVote={castVote}
-          onTeamSet={(sugg, dept) => sugg.suggestionId && patch(sugg.suggestionId, { department: dept })}
           votingIds={voting}
           onStep={(d) => {
             const n = list[openIndex + d];
