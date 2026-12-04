@@ -19,7 +19,7 @@ const time = (s: Suggestion) => Date.parse(s.createdAt || '') || 0;
 
 export default function SuggestionsTab({ orgId }: { orgId: string }) {
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
-  const [sort, setSort] = useState<SortMode>('top');
+  const [sort, setSort] = useState<SortMode>('new');
   // Team filter: null shows everything, otherwise only that team's suggestions.
   const [team, setTeam] = useState<string | null>(null);
   // The scores the list was last ordered by. Ordering reads these, not the live scores, so a
@@ -233,6 +233,7 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
           index={openIndex}
           onClose={() => setOpenKey(null)}
           onVote={castVote}
+          onTeamSet={(sugg, dept) => sugg.suggestionId && patch(sugg.suggestionId, { department: dept })}
           votingIds={voting}
           onStep={(d) => {
             const n = list[openIndex + d];

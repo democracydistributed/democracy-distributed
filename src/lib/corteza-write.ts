@@ -271,15 +271,44 @@ export interface FoundRecord {
   updatedAt: string | null;
 }
 
+// Reads are safe to repeat, so one hiccup (a slow or briefly overloaded Corteza server, a dropped
+// connection, a 502/503/504 from the proxy in front of it) is retried once before giving up.
+// Each attempt is cut off after 8s so a hung server can't hold the whole page request open.
 async function searchRaw(identity: WriteIdentity, moduleId: string, params: Record<string, string>) {
-  const res = await fetch(`${recordUrl(moduleId)}?${new URLSearchParams(params)}`, {
-    headers: { authorization: `Bearer ${identity.token}` },
-    cache: 'no-store',
-  });
-  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('search');
-  const data = await res.json().catch(() => null);
-  if (!res.ok || data?.error) throw new Error(data?.error?.message || `Record search failed (HTTP ${res.status})`);
-  return data?.response ?? {};
+  const url = `${recordUrl(moduleId)}?${new URLSearchParams(params)}`;
+  let token = identity.token;
+  let lastError: Error = new Error('Record search failed');
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, 400));
+    try {
+      const res = await fetch(url, {
+        headers: { authorization: `Bearer ${token}` },
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8000),
+      });
+      if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('search');
+      if (res.status === 401 && identity.kind === 'anonymous') {
+        // The cached service-account token was refused (revoked, or the server restarted): mint a new one.
+        anonToken = null;
+        token = await getAnonymousToken();
+        lastError = new Error('Record search failed (HTTP 401)');
+        continue;
+      }
+      if (res.status >= 502 && res.status <= 504) {
+        lastError = new Error(`Record search failed (HTTP ${res.status})`);
+        continue;
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.error) throw new Error(data?.error?.message || `Record search failed (HTTP ${res.status})`);
+      return data?.response ?? {};
+    } catch (e) {
+      if (e instanceof ReauthRequired) throw e;
+      lastError = e as Error;
+      // A real answer from Corteza (a query or permission error) won't change on retry; timeouts and network errors might.
+      if (!(e instanceof DOMException) && !(e instanceof TypeError)) throw e;
+    }
+  }
+  throw lastError;
 }
 
 /** Searches a module with a Corteza query expression, e.g. `Year=2024 AND Organization='123'`.

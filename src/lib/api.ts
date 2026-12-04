@@ -114,8 +114,16 @@ export async function fetchProjects(orgId: string): Promise<ProjectsResponse> {
  *  reactions work, not the gateway: the server adds the author's handle and keeps Email and
  *  the anonymous fingerprint out of the response. */
 export async function fetchSuggestions(orgId: string): Promise<SuggestionsResponse> {
-  const res = await gatewayFetch(`/api/suggestions?orgId=${encodeURIComponent(orgId)}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
+  let res = await gatewayFetch(`/api/suggestions?orgId=${encodeURIComponent(orgId)}`);
+  // A temporary server hiccup (502/503/504) is retried once, quietly, before the user sees an error.
+  if (res.status >= 502 && res.status <= 504) {
+    await new Promise((r) => setTimeout(r, 600));
+    res = await gatewayFetch(`/api/suggestions?orgId=${encodeURIComponent(orgId)}`);
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.error || `The server didn't respond properly (HTTP ${res.status}). Please try again.`);
+  }
   const data = await res.json();
   if (!data || !Array.isArray(data.suggestions)) throw new Error('Unexpected response shape');
   return data;
@@ -176,6 +184,29 @@ export async function postSuggestion(payload: NewSuggestion): Promise<{ ok: bool
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   return data;
+}
+
+/** The org's top-level teams, for the "+ Add team" picker. */
+export async function fetchTeams(orgId: string): Promise<{ id: string; name: string }[]> {
+  const res = await gatewayFetch(`/api/suggestions/teams?orgId=${encodeURIComponent(orgId)}`);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data.teams ?? [];
+}
+
+/** Fills in the team of a suggestion that has none. If someone else already set one, the server
+ *  refuses (409) and says which, so the caller can just show that team. */
+export async function setSuggestionTeam(suggestionId: string, teamId: string): Promise<{ department: string | null; alreadySet: boolean }> {
+  const res = await fetch(`/api/suggestions/${encodeURIComponent(suggestionId)}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ teamId }),
+    cache: 'no-store',
+  });
+  const data = await res.json().catch(() => null);
+  if (res.status === 409 && data?.department) return { department: data.department, alreadySet: true };
+  if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  return { department: data.department ?? null, alreadySet: false };
 }
 
 /** Casts, switches or retracts (null) the visitor's vote on a suggestion. Resolves with the
