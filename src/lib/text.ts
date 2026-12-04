@@ -126,13 +126,29 @@ export function fmtRelativeTime(dateStr: string | null | undefined): string {
  *  still read and sent, so turning this on again is the only change needed. */
 export const SHOW_SUGGESTION_STATUS = false;
 
+/**
+ * Makes a Suggestion's Description display-ready, whichever way it was written:
+ *  - HTML (Corteza's rich-text editor saves it) becomes plain text; <li> becomes "• ".
+ *  - Lines starting "- ", "• ", "● " etc. become "* " bullets, the one form the panel and
+ *    previews already understand. Plain text without bullets passes through unchanged.
+ */
+export function normalizeSuggestionText(raw: string | null | undefined): string {
+  let t = raw ?? '';
+  if (/<\/?[a-z][^>]*>/i.test(t)) t = htmlToText(t);
+  return t
+    .split('\n')
+    .map((line) => line.replace(/^\s*[-•●▪◦–]\s+/, '* '))
+    .join('\n')
+    .trim();
+}
+
 export function suggestionHeadline(s: { subject?: string | null; text?: string | null }): {
   title: string;
   body: string;
   preview: string;
 } {
   const subject = (s.subject ?? '').trim();
-  const desc = (s.text ?? '').trim();
+  const desc = normalizeSuggestionText(s.text);
   let title: string;
   let body = '';
   if (subject) {
