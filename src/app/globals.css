@@ -413,16 +413,30 @@ html:not(.light) .sub-tile.hero { border-color:color-mix(in srgb, var(--amber) 4
 .pj-panel-foot.sugg-panel-foot { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .sugg-org-link { color:var(--amber-text, var(--amber)); text-decoration:underline; text-underline-offset:3px; }
 .sugg-org-link:hover { text-decoration-thickness:2px; }
-/* Share and View record: two equal-size buttons (same width and height). */
-.sugg-foot-actions { display:grid; grid-template-columns:1fr 1fr; align-items:stretch; gap:10px; }
-.sugg-foot-actions .sugg-corteza-link { box-sizing:border-box; min-height:44px; line-height:1; justify-content:center; white-space:nowrap; }
-button.sugg-share { background:none; cursor:pointer; }
-/* Phones: keep vote + Share + View record on one line. Share is icon-only, buttons are smaller. */
+/* Footer actions: Add to agenda (primary pill), Share and More (round icon buttons). The More menu
+   and the "not available yet" note open above the footer. */
+.pj-panel-foot.sugg-panel-foot { position:relative; }
+.sugg-foot-actions { display:flex; align-items:center; gap:8px; }
+.sugg-agenda-btn { display:inline-flex; align-items:center; height:44px; box-sizing:border-box; background:var(--teal); color:#0c1428; border:0; border-radius:999px; padding:0 18px; font-family:'DM Mono',monospace; font-size:12px; font-weight:500; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; cursor:pointer; transition:background .2s; }
+.sugg-agenda-btn:hover { background:var(--teal-l); }
+.sugg-circle-btn { flex:none; width:44px; height:44px; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; background:none; border:1px solid rgba(232,160,32,.55); border-radius:999px; font-family:'DM Mono',monospace; font-size:16px; color:var(--amber-text, var(--amber)); cursor:pointer; transition:border-color .2s, background .2s; }
+.sugg-circle-btn:hover { border-color:var(--amber); background:var(--amber-dim, rgba(232,160,32,.06)); }
+.sugg-foot-pop { position:absolute; right:20px; bottom:calc(100% - 6px); z-index:5; background:var(--bg-card); border:1px solid var(--border-strong, var(--border)); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.18); }
+.sugg-foot-menu { width:240px; padding:6px; display:flex; flex-direction:column; }
+.sugg-foot-menu > button, .sugg-foot-menu > a { font:inherit; font-size:14px; text-align:left; text-decoration:none; background:none; border:0; border-radius:4px; padding:10px; color:var(--text); cursor:pointer; }
+.sugg-foot-menu > button:hover, .sugg-foot-menu > a:hover, .sugg-foot-menu > :focus-visible { background:var(--border); outline:none; }
+.sugg-foot-menu > .sugg-foot-menu-muted { color:var(--text-muted, var(--muted)); }
+.sugg-foot-blocked { width:300px; max-width:calc(100% - 40px); padding:16px; display:flex; flex-direction:column; gap:10px; }
+.sugg-foot-blocked strong { font-weight:500; color:var(--text); }
+.sugg-foot-blocked p { margin:0; font-size:13px; line-height:1.55; color:var(--text-muted, var(--muted)); }
+.sugg-foot-close { align-self:flex-end; background:none; border:0; font-family:'DM Mono',monospace; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--text-muted, var(--muted)); cursor:pointer; }
+/* Phones: keep vote + the three actions on one line; the Add to agenda pill and circles shrink. */
 @media (max-width:767px) {
   .pj-panel-foot.sugg-panel-foot { flex-wrap:nowrap; }
-  .sugg-foot-actions { grid-template-columns:auto auto; gap:8px; }
-  .sugg-foot-actions .sugg-corteza-link { min-height:40px; padding:0 14px; font-size:12px; }
-  .sugg-share-label { display:none; }
+  .sugg-foot-actions { gap:6px; }
+  .sugg-agenda-btn { height:40px; padding:0 12px; font-size:11px; letter-spacing:.04em; }
+  .sugg-circle-btn { width:40px; height:40px; }
+  .sugg-foot-pop { right:12px; }
 }
 
 /* ── PROJECTS ─────────────────────────────────────────── */

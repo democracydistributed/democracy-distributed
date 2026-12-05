@@ -114,6 +114,20 @@ export default function SuggestionPanel({
     shareTimer.current = window.setTimeout(() => setShareState('idle'), 2000);
   };
 
+  // Footer actions. Add to agenda, Turn into proposal and Decline have nothing behind them yet
+  // (no agenda write route, no Proposal Manager role), so they open a plain "not available yet"
+  // note rather than pretend to save anything.
+  const [foot, setFoot] = useState<'none' | 'menu' | 'blocked'>('none');
+  const [blockedTitle, setBlockedTitle] = useState('');
+  const [blockedBody, setBlockedBody] = useState('');
+  const openBlocked = (title: string, body: string) => {
+    setBlockedTitle(title);
+    setBlockedBody(body);
+    setFoot('blocked');
+  };
+  // Stepping to another suggestion closes any open menu or note.
+  useEffect(() => setFoot('none'), [currentId]);
+
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null;
     const prevOverflow = document.body.style.overflow;
@@ -127,13 +141,15 @@ export default function SuggestionPanel({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') requestClose();
-      else if (e.key === 'ArrowLeft' && index > 0) onStep(-1);
+      if (e.key === 'Escape') {
+        if (foot !== 'none') setFoot('none');
+        else requestClose();
+      } else if (e.key === 'ArrowLeft' && index > 0) onStep(-1);
       else if (e.key === 'ArrowRight' && index < list.length - 1) onStep(1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [requestClose, onStep, index, list.length]);
+  }, [requestClose, onStep, index, list.length, foot]);
 
   const s = list[index];
   if (!s) return null;
@@ -287,27 +303,61 @@ export default function SuggestionPanel({
           <div className="pj-panel-foot sugg-panel-foot">
             <VoteControl horizontal score={s.score ?? 0} myVote={s.myVote} busy={votingIds.has(s.suggestionId)} onVote={(dir) => onVote(s, dir)} />
             <div className="sugg-foot-actions">
-              <button type="button" className="sugg-corteza-link sugg-share" aria-label="Share this suggestion" onClick={() => shareLink(s.suggestionId!, title)} aria-live="polite">
+              {foot === 'menu' ? (
+                <div className="sugg-foot-pop sugg-foot-menu" role="menu" aria-label="More actions">
+                  <button type="button" role="menuitem" onClick={() => openBlocked('Turning this into a proposal', 'This feature is coming soon.')}>
+                    Turn into proposal
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => openBlocked('Turning this into a project', 'This feature is coming soon.')}>
+                    Turn into project
+                  </button>
+                  <button type="button" role="menuitem" onClick={() => openBlocked('Declining with a reason', 'This feature is coming soon.')}>
+                    Decline with a reason
+                  </button>
+                  <a
+                    role="menuitem"
+                    className="sugg-foot-menu-muted"
+                    href={`${CORTEZA_SUGGESTION_RECORD_URL}/${encodeURIComponent(s.suggestionId)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setFoot('none')}
+                  >
+                    View record ↗
+                  </a>
+                </div>
+              ) : null}
+              {foot === 'blocked' ? (
+                <div className="sugg-foot-pop sugg-foot-blocked" role="dialog" aria-label="Not available yet">
+                  <strong>{blockedTitle}</strong>
+                  <p>{blockedBody}</p>
+                  <button type="button" className="sugg-foot-close" onClick={() => setFoot('none')}>
+                    Close
+                  </button>
+                </div>
+              ) : null}
+              <button
+                type="button"
+                className="sugg-agenda-btn"
+                onClick={() => openBlocked('Adding to the agenda', 'Putting suggestions on a meeting agenda is coming soon. Nothing was saved.')}
+              >
+                Add to agenda →
+              </button>
+              <button type="button" className="sugg-circle-btn sugg-share" aria-label="Share this suggestion" onClick={() => shareLink(s.suggestionId!, title)} aria-live="polite" title={shareState === 'copied' ? 'Link copied' : shareState === 'failed' ? 'Copy failed' : 'Share'}>
                 {shareState === 'idle' ? (
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
                     <path d="M16 6l-4-4-4 4" />
                     <path d="M12 2v13" />
                   </svg>
-                ) : null}
-                {/* On phones the idle label is hidden (icon only) to keep the footer on one line. */}
-                <span className={shareState === 'idle' ? 'sugg-share-label' : undefined}>
-                  {shareState === 'copied' ? 'Link copied ✓' : shareState === 'failed' ? 'Copy failed' : 'Share'}
-                </span>
+                ) : shareState === 'copied' ? (
+                  '✓'
+                ) : (
+                  '!'
+                )}
               </button>
-              <a
-                className="sugg-corteza-link"
-                href={`${CORTEZA_SUGGESTION_RECORD_URL}/${encodeURIComponent(s.suggestionId)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                View record ↗
-              </a>
+              <button type="button" className="sugg-circle-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded={foot === 'menu'} onClick={() => setFoot(foot === 'menu' ? 'none' : 'menu')}>
+                ⋯
+              </button>
             </div>
           </div>
         ) : null}
