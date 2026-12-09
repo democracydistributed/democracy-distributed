@@ -79,6 +79,73 @@
   line-height: 1.7;
 }
 
+/* Formatted description (IM-14 job 1). Content comes from src/lib/rich-text.ts, already cleaned. */
+.rich {
+  max-width: 68ch;
+}
+.rich > :first-child {
+  margin-top: 0;
+}
+.rich p {
+  margin: 0 0 12px;
+}
+.rich h2 {
+  font-family: 'Playfair Display', serif;
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--th);
+  margin: 28px 0 10px;
+}
+.rich h3 {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--th);
+  margin: 24px 0 8px;
+}
+.rich h4 {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--tm);
+  margin: 20px 0 6px;
+}
+.rich ul,
+.rich ol {
+  margin: 0 0 14px;
+  padding-left: 22px;
+}
+.rich li {
+  margin: 4px 0;
+}
+.rich li::marker {
+  color: var(--amber-text, var(--amber));
+}
+.rich strong,
+.rich b {
+  color: var(--th);
+  font-weight: 700;
+}
+.rich blockquote {
+  margin: 0 0 14px;
+  padding: 4px 0 4px 14px;
+  border-left: 3px solid var(--amber);
+  color: var(--tm);
+}
+.rich a {
+  color: var(--amber-text, var(--amber));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.rich code {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.9em;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg-card);
+}
+
 .card {
   background: var(--bg-card);
   border: 1px solid var(--border);
