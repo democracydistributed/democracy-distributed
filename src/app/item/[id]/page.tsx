@@ -4,6 +4,7 @@ import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
 import { fetchItemServer } from '@/lib/server-api';
 import { fmtItemDate, stripHtml } from '@/lib/text';
+import { renderRichText } from '@/lib/rich-text';
 import styles from '@/components/ItemRecord.module.css';
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
@@ -33,7 +34,8 @@ export default async function ItemPage({ params }: { params: { id: string } }) {
     );
   }
 
-  const summary = stripHtml(data.plainSummary);
+  // Description keeps its formatting, cleaned through an allow-list (src/lib/rich-text.ts).
+  const descHtml = renderRichText(data.plainSummary);
   const meetings = data.meetingDiscussedIn || [];
   const projects = data.projects || [];
   const transactions = data.transactions || [];
@@ -121,10 +123,10 @@ export default async function ItemPage({ params }: { params: { id: string } }) {
         {data.date ? <div className={styles.subDate}>{fmtItemDate(data.date)}</div> : null}
 
         {/* Description — Item.Description */}
-        {summary ? (
+        {descHtml ? (
           <div className={styles.section}>
             <div className="sec-lbl">Description</div>
-            <p className={styles.desc}>{summary}</p>
+            <div className={`${styles.desc} ${styles.rich}`} dangerouslySetInnerHTML={{ __html: descHtml }} />
           </div>
         ) : null}
 
