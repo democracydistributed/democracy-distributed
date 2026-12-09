@@ -275,6 +275,8 @@ export interface ItemRecordData {
   status?: string;
   date?: string;
   plainSummary?: string;
+  /** Item.Attachments IDs in upload order (gateway /item, added Dec 2026). Shown via /api/item-image/<itemId>/<n>. */
+  attachments?: string[];
   link?: string;
   suggestion?: ItemRecordSuggestion | null;
   vote?: ItemRecordVote | null;

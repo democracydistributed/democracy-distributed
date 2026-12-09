@@ -34,6 +34,9 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+// A picture marker on its own line, e.g. "[image 2]" (see insertPictures below).
+const PICTURE_MARKER_LINE = /^\[image\s+\d{1,2}\]$/i;
+
 const BULLET = /^[-*•●]\s+(.*)$/;
 const NUMBERED = /^\d+[.)]\s+(.*)$/;
 
@@ -74,7 +77,7 @@ export function plainTextToHtml(text: string): string {
     closeList();
     const prevBlank = i === 0 || !lines[i - 1].trim();
     const next = (lines[i + 1] ?? '').trim();
-    const isHeading = prevBlank && next !== '' && t.length <= 60 && !/[.!?:,;…]$/.test(t);
+    const isHeading = prevBlank && next !== '' && t.length <= 60 && !/[.!?:,;…]$/.test(t) && !PICTURE_MARKER_LINE.test(t);
     out.push(isHeading ? `<h3>${escapeHtml(t)}</h3>` : `<p>${escapeHtml(t)}</p>`);
   });
   closeList();
@@ -86,4 +89,33 @@ export function renderRichText(input: string | null | undefined): string {
   if (!input || !input.trim()) return '';
   const html = HTML_TAG.test(input) ? input : plainTextToHtml(input);
   return sanitizeHtml(html, OPTIONS).trim();
+}
+
+/** Puts a proposal's pictures into its already-cleaned description HTML (IM-14 job 3).
+ *  A marker on its own line, "[image N]", becomes picture N (Attachments, upload order),
+ *  served by /api/item-image/<itemId>/<N>. Markers for pictures that don't exist are dropped;
+ *  pictures no marker asked for are shown in a small gallery at the end, so none get lost.
+ *  Runs AFTER renderRichText, so the only <img> tags on the page are the ones built here,
+ *  from a digits-only item ID and a number. */
+export function insertPictures(html: string, itemId: string | null | undefined, count: number): string {
+  if (!itemId || !/^\d{1,20}$/.test(itemId)) return html;
+  const total = Math.max(0, Math.min(Math.floor(count) || 0, 50));
+  const used = new Set<number>();
+  const figure = (n: number) =>
+    `<figure data-picture="${n}"><img src="/api/item-image/${itemId}/${n}" alt="Picture ${n}" loading="lazy" decoding="async"></figure>`;
+
+  // The marker as a whole block: <p>[image 2]</p>, or <h3>…</h3> if an editor made it a heading.
+  let out = html.replace(/<(p|h[2-4])>\s*\[image\s+(\d{1,2})\]\s*<\/\1>/gi, (_m, _tag, num: string) => {
+    const n = Number(num);
+    if (n < 1 || n > total) return '';
+    used.add(n);
+    return figure(n);
+  });
+  // Any marker left inside running text is removed rather than shown as "[image 2]".
+  out = out.replace(/\[image\s+\d{1,2}\]/gi, '');
+
+  const rest: number[] = [];
+  for (let n = 1; n <= total; n++) if (!used.has(n)) rest.push(n);
+  if (rest.length) out += `<div data-gallery>${rest.map(figure).join('')}</div>`;
+  return out;
 }
