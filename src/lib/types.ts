@@ -134,6 +134,8 @@ export interface Item {
   type?: string;
   date?: string;
   description?: string;
+  /** Item.Status (IM-17). Missing until the /items gateway sends it. */
+  status?: string | null;
 }
 
 export interface ItemsResponse {
@@ -272,7 +274,14 @@ export interface ItemRecordData {
   itemId?: string;
   subject?: string;
   itemNumber?: string;
+  /** Item.Status. Gateway workflows before V3.1 sent the Type here by mistake. */
   status?: string;
+  /** Item.Type (gateway V3.1+). */
+  type?: string;
+  /** The org this item belongs to (gateway V3.1+), for the back link. */
+  organizationId?: string;
+  /** Every linked Suggestion (ItemSuggestionRelation, up to 20; gateway V3.1+). */
+  suggestionIds?: string[];
   date?: string;
   plainSummary?: string;
   /** Item.Attachments IDs in upload order (gateway /item, added Dec 2026). Shown via /api/item-image/<itemId>/<n>. */

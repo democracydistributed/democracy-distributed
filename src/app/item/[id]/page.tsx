@@ -2,7 +2,8 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Nav from '@/components/Nav';
 import Footer from '@/components/Footer';
-import { fetchItemServer } from '@/lib/server-api';
+import { fetchItemServer, fetchOrgServer } from '@/lib/server-api';
+import TraceWheel, { type TraceLink } from '@/components/TraceWheel';
 import { fmtItemDate, stripHtml } from '@/lib/text';
 import { insertPictures, renderRichText } from '@/lib/rich-text';
 import styles from '@/components/ItemRecord.module.css';
@@ -41,84 +42,77 @@ export default async function ItemPage({ params }: { params: { id: string } }) {
   const projects = data.projects || [];
   const transactions = data.transactions || [];
 
-  type TraceStep = {
-    key: string;
-    icon: string;
-    type: string;
-    text: string;
-    sub: string | null;
-    viewAllHref: string | null;
-    viewAllLabel: string | null;
-  };
+  // Back link and accent colour come from the org this item belongs to (gateway V3.1+ sends organizationId).
+  const orgId = data.organizationId || '';
+  const org = orgId ? await fetchOrgServer(orgId).catch(() => null) : null;
+  const isCommunity = org?.type === 'Community Group' || org?.type === 'DD Government';
+  const orgHref = orgId ? `/org/${encodeURIComponent(orgId)}` : null;
 
-  const tracesFromStepsRaw: (TraceStep | null)[] = [
-    data.suggestion
-      ? {
-          key: 'suggestion',
-          icon: '💡',
-          type: 'Suggestion',
-          text: data.suggestion.subject || 'Suggestion',
-          sub: (data.suggestion.count ?? 0) > 1 ? `+${(data.suggestion.count ?? 1) - 1} more` : null,
-          viewAllHref:
-            (data.suggestion.count ?? 0) > 1 && data.itemId
-              ? `${CORTEZA_ITEM_RECORD_URL}/${encodeURIComponent(data.itemId)}`
-              : null,
-          viewAllLabel: 'View all suggestions →',
-        }
-      : null,
-    data.vote
-      ? {
-          key: 'vote',
-          icon: '🗳️',
-          type: 'Vote',
-          text: [
-            data.vote.outcome,
-            data.vote.yes != null || data.vote.no != null ? `${data.vote.yes ?? 0}–${data.vote.no ?? 0}` : '',
-          ]
-            .filter(Boolean)
-            .join(' · '),
-          sub: null,
-          viewAllHref: null,
-          viewAllLabel: null,
-        }
-      : null,
-  ];
-  const tracesFromSteps = tracesFromStepsRaw.filter((s): s is TraceStep => s !== null);
+  // Traces from: every suggestion behind this item (all of suggestionIds when the gateway sends them,
+  // else the first one it always sent), then the vote that decided it.
+  const firstSug = data.suggestion;
+  const sugIds = data.suggestionIds?.length ? data.suggestionIds : firstSug?.suggestionId ? [firstSug.suggestionId] : [];
+  const fromLinks: TraceLink[] = sugIds.map((id) => ({
+    key: `sug-${id}`,
+    kind: 'Suggestion',
+    title: id === firstSug?.suggestionId ? firstSug?.subject || 'Suggestion' : '',
+    suggestionId: id,
+    href: orgHref ? `${orgHref}?tab=suggestions&suggestion=${encodeURIComponent(id)}` : null,
+    icon: '◆',
+  }));
+  if (data.vote) {
+    const v = data.vote;
+    fromLinks.push({
+      key: 'vote',
+      kind: 'Vote',
+      title: [v.outcome, v.yes != null || v.no != null ? `${v.yes ?? 0}–${v.no ?? 0}` : ''].filter(Boolean).join(' · ') || 'Vote',
+      href: null,
+      icon: '✓',
+    });
+  }
 
-  const leadsToSteps = [
-    data.authorizedConstitution
-      ? {
+  // Leads to: the rule it authorized, its projects and its payments.
+  const toLinks: TraceLink[] = [
+    ...(data.authorizedConstitution
+      ? [{
           key: 'constitution',
-          icon: '📜',
-          type: 'Constitution',
-          text: data.authorizedConstitution.name || 'Constitution',
+          kind: 'Rule',
+          title: data.authorizedConstitution.name || 'Constitution',
           href: data.authorizedConstitution.id ? `/constitution/${encodeURIComponent(data.authorizedConstitution.id)}` : null,
-        }
-      : null,
+          icon: '§',
+        }]
+      : []),
     ...projects.map((p) => ({
       key: `project-${p.projectId}`,
-      icon: '🏗️',
-      type: 'Project',
-      text: [p.name || 'Project', p.phase ? `[${p.phase}]` : ''].filter(Boolean).join(' '),
+      kind: 'Project',
+      title: [p.name || 'Project', p.phase ? `[${p.phase}]` : ''].filter(Boolean).join(' '),
       href: p.projectId ? `/project/${encodeURIComponent(p.projectId)}` : null,
+      icon: '▲',
     })),
     ...transactions.map((t) => ({
       key: `transaction-${t.transactionId}`,
-      icon: '💵',
-      type: 'Transaction',
-      text: t.description || 'Transaction',
+      kind: 'Payment',
+      title: t.description || 'Transaction',
       href: t.transactionId ? `/transaction/${encodeURIComponent(t.transactionId)}` : null,
+      icon: '$',
     })),
-  ].filter((s): s is { key: string; icon: string; type: string; text: string; href: string | null } => s !== null);
+  ];
 
   return (
     <div className={styles.page}>
       <Nav />
-      <div className={styles.main}>
+      <div className={styles.main} data-org-type={org ? (isCommunity ? 'community' : 'gov') : undefined}>
+        {/* Back to the org's Proposals (Decisions) tab — IM-17 */}
+        {orgHref ? (
+          <Link className="item-back" href={`${orgHref}?tab=items`}>
+            ← {org?.name || 'Back to the organization'}
+          </Link>
+        ) : null}
         {/* Identity — all live from the Item record */}
         <div className={styles.headMeta}>
           {data.itemNumber ? <span className={styles.itemNum}>{data.itemNumber}</span> : null}
-          {data.status ? <span className="tag tag-teal">{data.status}</span> : null}
+          {data.type ? <span className="tag tag-teal">{data.type}</span> : null}
+          {data.status ? <span className="tag tag-teal">{data.status === 'Pending/Upcoming' ? 'Open' : data.status}</span> : null}
         </div>
         <h1 className={styles.title}>{data.subject || 'Untitled item'}</h1>
         {data.date ? <div className={styles.subDate}>{fmtItemDate(data.date)}</div> : null}
@@ -151,72 +145,12 @@ export default async function ItemPage({ params }: { params: { id: string } }) {
           </div>
         ) : null}
 
-        {/* Traces From — Suggestion/Vote */}
+        {/* Trace — one wheel per side, sharing the row half and half (IM-17) */}
         <div className={styles.section}>
-          <div className="sec-lbl">Traces From</div>
-          {tracesFromSteps.length > 0 ? (
-            <div className={styles.linkList}>
-              {tracesFromSteps.map((step) => (
-                <div key={step.key}>
-                  <div className={styles.linkCardUnavailable}>
-                    <div className={styles.linkIconUnavailable}>{step.icon}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className={styles.linkTypeUnavailable}>{step.type}</div>
-                      <div className={styles.linkText}>{step.text}</div>
-                      {step.sub ? <div className={styles.cardMeta} style={{ marginTop: '4px' }}>{step.sub}</div> : null}
-                    </div>
-                  </div>
-                  {step.viewAllHref ? (
-                    <div style={{ marginTop: '8px' }}>
-                      <a className={styles.contributeLink} href={step.viewAllHref} target="_blank" rel="noopener noreferrer">
-                        {step.viewAllLabel}
-                      </a>
-                    </div>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className={styles.emptyNote}>We don&apos;t yet know what suggestion or vote led to this decision.</p>
-          )}
-        </div>
-
-        {/* Leads To — Constitution + Project + Transactions */}
-        <div className={styles.section}>
-          <div className="sec-lbl">Leads To</div>
-          {leadsToSteps.length > 0 ? (
-            <div className={styles.linkList}>
-              {leadsToSteps.map((step) =>
-                step.href ? (
-                  <Link className={styles.linkCard} href={step.href} key={step.key}>
-                    <div className={styles.linkIcon}>{step.icon}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className={styles.linkType}>{step.type}</div>
-                      <div className={styles.linkText}>{step.text}</div>
-                    </div>
-                    <div className={styles.linkArrow}>→</div>
-                  </Link>
-                ) : (
-                  <div className={styles.linkCardUnavailable} key={step.key}>
-                    <div className={styles.linkIconUnavailable}>{step.icon}</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className={styles.linkTypeUnavailable}>{step.type}</div>
-                      <div className={styles.linkText}>{step.text}</div>
-                    </div>
-                  </div>
-                )
-              )}
-            </div>
-          ) : (
-            <>
-              <p className={styles.emptyNote}>We don&apos;t yet know what this item led to.</p>
-              <div style={{ marginTop: '8px' }}>
-                <a className={styles.contributeLink} href="/contribute">
-                  Help us link this record →
-                </a>
-              </div>
-            </>
-          )}
+          <div className="trace-row">
+            <TraceWheel side="from" links={fromLinks} orgId={orgId || undefined} emptyLabel="Link a suggestion" emptyHref="/contribute" />
+            <TraceWheel side="to" links={toLinks} emptyLabel={isCommunity ? 'Link a project' : 'Help link this record'} emptyHref="/contribute" />
+          </div>
         </div>
 
         {/* Utility links — Source document (Item.Link) + Corteza record, side by side */}
