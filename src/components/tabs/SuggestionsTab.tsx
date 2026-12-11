@@ -17,9 +17,31 @@ const SORTS: { value: SortMode; label: string }[] = [
 const voteValue = (v: 'up' | 'down' | null | undefined) => (v === 'up' ? 1 : v === 'down' ? -1 : 0);
 const time = (s: Suggestion) => Date.parse(s.createdAt || '') || 0;
 
+/**
+ * Status tabs, the same way the Proposals tab splits Open from Decided. The Suggestion module's
+ * Status options are New, Reviewed, Promoted and Dismissed: New and Reviewed are still open,
+ * Promoted and Dismissed each get their own tab. Any other status counts as open; a blank status
+ * gets a "No status" tab, shown only when some suggestion has none.
+ */
+type View = 'open' | 'promoted' | 'dismissed' | 'none';
+const viewOf = (status?: string | null): View => {
+  const k = (status ?? '').trim().toLowerCase();
+  if (!k) return 'none';
+  if (k === 'promoted') return 'promoted';
+  if (k === 'dismissed') return 'dismissed';
+  return 'open';
+};
+const VIEW_INTRO: Record<View, string> = {
+  open: 'Suggestions still waiting to be acted on. Upvote the ones you want to see happen.',
+  promoted: 'Suggestions that were taken forward into proposals.',
+  dismissed: 'Suggestions that were looked at and not taken forward.',
+  none: 'Suggestions with no status recorded yet.',
+};
+
 export default function SuggestionsTab({ orgId }: { orgId: string }) {
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null);
   const [sort, setSort] = useState<SortMode>('new');
+  const [view, setView] = useState<View>('open');
   // Team filter: null shows everything, otherwise only that team's suggestions.
   const [team, setTeam] = useState<string | null>(null);
   // The scores the list was last ordered by. Ordering reads these, not the live scores, so a
@@ -43,9 +65,19 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
         if (!alive) return;
         rankScores.current = Object.fromEntries(d.suggestions.map((s) => [s.suggestionId ?? '', s.score ?? 0]));
         setSuggestions(d.suggestions);
-        // Deep link (?suggestion=<id>), e.g. from a "View your request" link: open that one.
+        // Deep link (?suggestion=<id>), e.g. from a "View your request" link: open that one,
+        // on whichever status tab it's in.
         const want = new URLSearchParams(window.location.search).get('suggestion');
-        if (want && /^\d{1,20}$/.test(want) && d.suggestions.some((s) => s.suggestionId === want)) setOpenKey(want);
+        const linked = want && /^\d{1,20}$/.test(want) ? d.suggestions.find((s) => s.suggestionId === want) : undefined;
+        if (linked) {
+          setView(viewOf(linked.status));
+          setOpenKey(want);
+        } else {
+          // Start on a tab that has something in it.
+          const n = { open: 0, promoted: 0, dismissed: 0, none: 0 };
+          for (const s of d.suggestions) n[viewOf(s.status)]++;
+          if (n.open === 0) setView(n.promoted > 0 ? 'promoted' : n.dismissed > 0 ? 'dismissed' : n.none > 0 ? 'none' : 'open');
+        }
       })
       .catch((e: Error) => {
         if (alive) setError(e.message);
@@ -119,16 +151,50 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
     sort === 'old' ? time(a) - time(b) : sort === 'new' ? time(b) - time(a) : rankOf(b) - rankOf(a) || time(b) - time(a),
   );
   const everything = [...dedupedJustPosted, ...ordered];
+  const viewCounts = { open: 0, promoted: 0, dismissed: 0, none: 0 };
+  for (const s of everything) viewCounts[viewOf(s.status)]++;
+  const views: { id: View; label: string }[] = [
+    { id: 'open', label: 'Open' },
+    { id: 'promoted', label: 'Promoted' },
+    { id: 'dismissed', label: 'Dismissed' },
+    ...(viewCounts.none > 0 ? [{ id: 'none' as View, label: 'No status' }] : []),
+  ];
+  // Suggestions in the active status tab; the team pills count these.
+  const inView = everything.filter((s) => viewOf(s.status) === view);
   // Pills for the teams that actually have suggestions, most first. Hidden when none are tagged yet.
   const teamCounts = new Map<string, number>();
-  for (const s of everything) if (s.department) teamCounts.set(s.department, (teamCounts.get(s.department) ?? 0) + 1);
+  for (const s of inView) if (s.department) teamCounts.set(s.department, (teamCounts.get(s.department) ?? 0) + 1);
   const teamPills = [...teamCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-  const list = team ? everything.filter((s) => s.department === team) : everything;
+  const list = team ? inView.filter((s) => s.department === team) : inView;
   const keyOf = (s: Suggestion, i: number) => s.suggestionId || `#${i}`;
   const openIndex = openKey === null ? -1 : list.findIndex((s, i) => keyOf(s, i) === openKey);
 
   return (
     <>
+      {!composerOpen ? (
+        <>
+          <div className="pj-tabs" role="tablist" aria-label="Filter by status">
+            {views.map((v) => (
+              <button
+                key={v.id}
+                type="button"
+                role="tab"
+                aria-selected={view === v.id}
+                className={'pj-tab' + (view === v.id ? ' on' : '')}
+                onClick={() => {
+                  setView(v.id);
+                  setTeam(null);
+                  setOpenKey(null);
+                }}
+              >
+                {v.label} <span className="pj-chip-n">{viewCounts[v.id]}</span>
+              </button>
+            ))}
+          </div>
+          <p className="items-intro">{VIEW_INTRO[view]}</p>
+        </>
+      ) : null}
+
       {!composerOpen ? (
         <div className="sugg-top">
           <div className="sugg-count">
@@ -154,7 +220,7 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
       {!composerOpen && teamPills.length > 0 ? (
         <div className="pj-chips" role="group" aria-label="Filter by team">
           <button type="button" className={'pj-chip' + (team === null ? ' on' : '')} aria-pressed={team === null} onClick={() => setTeam(null)}>
-            All <span className="pj-chip-n">{everything.length}</span>
+            All <span className="pj-chip-n">{inView.length}</span>
           </button>
           {teamPills.map(([name, n]) => (
             <button key={name} type="button" className={'pj-chip' + (team === name ? ' on' : '')} aria-pressed={team === name} onClick={() => setTeam(team === name ? null : name)}>
@@ -171,6 +237,9 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
           orgId={orgId}
           onPosted={(posted) => {
             setJustPosted((prev) => [posted, ...prev]);
+            // Show it where it lands: a new suggestion starts as New, so on the Open tab.
+            setView(viewOf(posted.status));
+            setTeam(null);
             setComposerOpen(false);
           }}
           onClose={() => setComposerOpen(false)}
@@ -178,7 +247,13 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
       ) : null}
 
       {list.length === 0 ? (
-        <div className="items-state">No suggestions yet — be the first.</div>
+        <div className="items-state">
+          {everything.length === 0
+            ? 'No suggestions yet — be the first.'
+            : team
+              ? 'No suggestions match those filters.'
+              : `No ${views.find((v) => v.id === view)?.label.toLowerCase()} suggestions.`}
+        </div>
       ) : (
         list.map((s, i) => {
           const { title, preview } = suggestionHeadline(s);
