@@ -355,8 +355,8 @@ function ProjectPanel({
           <h3 className="pj-panel-title" style={{ marginBottom: 12 }}>
             {p.name || '(Untitled)'}
           </h3>
-          {/* No person: the /projects gateway doesn't send who created the project yet. */}
           <PanelMetaRow
+            person={p.author ? { name: p.author } : null}
             date={added}
             status={p.status}
             statusClass={p.status ? statusClass(p.status) : undefined}

@@ -378,8 +378,9 @@ export default function ProposalPanel({
           <h3 className="pj-panel-title" style={{ marginBottom: 12 }}>
             {title}
           </h3>
-          {/* No person: the /items gateway doesn't send who wrote the proposal yet. */}
+          {/* The person shows once the panel's own fetch has resolved who created the proposal. */}
           <PanelMetaRow
+            person={detail.state === 'ok' && detail.data.author ? { name: detail.data.author } : null}
             date={dateStr}
             status={it.status ? itemStatusLabel(it.status) : null}
             statusClass={it.status ? itemStatusClass(it.status) : undefined}

@@ -181,6 +181,10 @@ export interface Project {
   itemSubject?: string | null;
   projectNumber?: string | null;
   createdAt?: string | null;
+  /** Corteza user ID of whoever created the project ("" or "0" when none). */
+  createdBy?: string | null;
+  /** That person's label (handle or member_xxxx), added by our /api/projects route. */
+  author?: string | null;
   tasks?: ProjectTask[];
   domains?: string[];
   counts?: ProjectCounts;
@@ -280,6 +284,10 @@ export interface ItemRecordData {
   type?: string;
   /** The org this item belongs to (gateway V3.1+), for the back link. */
   organizationId?: string;
+  /** Corteza user ID of whoever created the item ("" or "0" when none). */
+  createdBy?: string;
+  /** That person's label (handle or member_xxxx), added by /api/item-panel. */
+  author?: string | null;
   /** Every linked Suggestion (ItemSuggestionRelation, up to 20; gateway V3.1+). */
   suggestionIds?: string[];
   date?: string;

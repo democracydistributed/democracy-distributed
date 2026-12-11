@@ -15,8 +15,8 @@ export default function PanelMetaRow({
   orgType,
   children,
 }: {
-  /** Who wrote it. Only suggestions carry a person today: the /items and /projects gateway
-   *  workflows send none, so proposals and projects leave this out. */
+  /** Who wrote it: a handle (linked to their profile), anon_xxxxxx or member_xxxx (not linked).
+   *  Suggestions, proposals and projects all pass one; null when the record has no creator. */
   person?: { name: string; anonymous?: boolean } | null;
   date?: string | null;
   /** Shown as the same coloured pill the list cards use. */
