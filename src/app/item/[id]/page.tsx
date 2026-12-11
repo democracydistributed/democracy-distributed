@@ -5,7 +5,8 @@ import Footer from '@/components/Footer';
 import { fetchItemServer, fetchOrgServer } from '@/lib/server-api';
 import TraceWheel, { type TraceLink } from '@/components/TraceWheel';
 import { fmtItemDate, stripHtml } from '@/lib/text';
-import { insertPictures, renderRichText } from '@/lib/rich-text';
+import { proposalDescriptionHtml } from '@/lib/rich-text';
+import ProposalDescription from '@/components/ProposalDescription';
 import styles from '@/components/ItemRecord.module.css';
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
@@ -37,7 +38,7 @@ export default async function ItemPage({ params }: { params: { id: string } }) {
 
   // Description keeps its formatting, cleaned through an allow-list (src/lib/rich-text.ts).
   // Pictures from Item.Attachments go where the description says [image N] (IM-14 job 3).
-  const descHtml = insertPictures(renderRichText(data.plainSummary), data.itemId || params.id, data.attachments?.length ?? 0);
+  const descHtml = proposalDescriptionHtml(data.plainSummary, data.itemId || params.id, data.attachments?.length ?? 0);
   const meetings = data.meetingDiscussedIn || [];
   const projects = data.projects || [];
   const transactions = data.transactions || [];
@@ -121,7 +122,7 @@ export default async function ItemPage({ params }: { params: { id: string } }) {
         {descHtml ? (
           <div className={styles.section}>
             <div className="sec-lbl">Description</div>
-            <div className={`${styles.desc} ${styles.rich}`} dangerouslySetInnerHTML={{ __html: descHtml }} />
+            <ProposalDescription html={descHtml} />
           </div>
         ) : null}
 

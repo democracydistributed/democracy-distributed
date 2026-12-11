@@ -638,7 +638,9 @@ html.light .pj-scrim { background:rgba(12,20,40,.38); }
 .pj-panel-nav button:disabled { opacity:.4; cursor:default; }
 .pj-panel-nav button:not(:disabled):hover, .pj-panel-x:hover { border-color:var(--accent); }
 .pj-panel-x { width:36px; height:36px; border-radius:6px; font-size:18px; flex:none; }
-.pj-panel-body { flex:1; min-height:0; overflow-y:auto; padding:20px 18px 24px; }
+/* Proposal panel: open-in-new-tab icon beside the close button, same box as the close button. */
+.pj-panel-open { display:flex; align-items:center; justify-content:center; text-decoration:none; box-sizing:border-box; }
+.pj-panel-body { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; padding:20px 18px 24px; }
 .pj-panel-title { font-family:'Playfair Display',serif; font-size:22px; font-weight:700; line-height:1.22; color:var(--th, var(--text)); margin:0 0 20px; text-wrap:balance; }
 .pj-steps { list-style:none; margin:0 0 22px; padding:0; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
 .pj-steps li { font-family:'DM Mono',monospace; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--tm); }
@@ -653,6 +655,8 @@ html.light .pj-scrim { background:rgba(12,20,40,.38); }
 .pj-fact-v { font-size:15px; line-height:1.3; color:var(--text); min-height:18px; }
 .pj-mono { font-family:'DM Mono',monospace; }
 .pj-para { margin:0 0 12px; font-size:16px; line-height:1.7; color:var(--text); max-width:62ch; text-wrap:pretty; }
+/* Proposal panel: the formatted description, same component and styles as the proposal page. */
+.pj-rich { margin:0 0 12px; overflow-wrap:anywhere; }
 .pj-empty { color:var(--tm); font-style:italic; }
 .pj-pcard { margin-top:28px; background:var(--cdim); border:1px solid var(--border); border-radius:8px; padding:14px 16px; }
 .pj-pcard-top { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px; }
@@ -691,6 +695,9 @@ html.light .pj-scrim { background:rgba(12,20,40,.38); }
 
 /* Drawer trace row: bubbles, Traces from (left) and Leads to (pinned right); gaps dashed */
 .pj-trace { display:flex; justify-content:space-between; align-items:stretch; gap:12px; margin-top:6px; }
+/* Each pill takes at most half the row and cuts long text with "…", so the row always fits the panel. */
+.pj-trace .pj-bub { min-width:0; max-width:calc(50% - 6px); box-sizing:border-box; }
+.pj-trace .pj-bub-val { overflow:hidden; text-overflow:ellipsis; }
 .pj-bub { position:relative; display:inline-flex; align-items:center; gap:12px; padding:10px 20px 10px 10px; border-radius:999px; border:1px solid color-mix(in srgb, var(--accent) 55%, transparent); background:radial-gradient(120% 140% at 20% 0%, color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 7%, transparent) 70%); box-shadow:0 0 22px -6px color-mix(in srgb, var(--accent) 55%, transparent), inset 0 1px 0 rgba(255,255,255,.06); color:var(--accent-text, var(--accent)); text-decoration:none; animation:pj-float 6s ease-in-out infinite; }
 .pj-bub.right { animation-delay:-3s; }
 .pj-bub-ic { flex:none; width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:14px; line-height:1; color:#0b1220; background:var(--accent); box-shadow:0 0 14px color-mix(in srgb, var(--accent) 60%, transparent); }
@@ -705,7 +712,7 @@ a.pj-bub.gap:hover .pj-bub-ic { border-color:var(--accent); color:var(--accent);
 .pj-bub:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 @keyframes pj-float { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-3px); } }
 @media (prefers-reduced-motion: reduce) { .pj-bub { animation:none; } a.pj-bub:hover { transform:none; } }
-@media (max-width:420px) { .pj-trace { flex-direction:column; align-items:flex-start; } .pj-bub.right { align-self:flex-end; } }
+@media (max-width:420px) { .pj-trace { flex-direction:column; align-items:flex-start; } .pj-bub.right { align-self:flex-end; } .pj-trace .pj-bub { max-width:100%; } }
 
 /* Projects tab follows the org accent (amber GOV, teal POD); the suggestion panel's stepper stays teal. */
 .pj-panel:not(.sugg-panel) .pj-steps li.past i, .pj-panel:not(.sugg-panel) .pj-steps li.now i { background:var(--accent-text, var(--accent)); }

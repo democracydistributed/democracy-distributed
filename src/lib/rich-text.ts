@@ -119,3 +119,10 @@ export function insertPictures(html: string, itemId: string | null | undefined, 
   if (rest.length) out += `<div data-gallery>${rest.map(figure).join('')}</div>`;
   return out;
 }
+
+/** A proposal's description as the proposal page shows it: cleaned rich text with its pictures
+ *  put in place. Used by the proposal page and the proposal side panel's /api/item-panel route,
+ *  so both show the same thing. */
+export function proposalDescriptionHtml(plainSummary: string | null | undefined, itemId: string | null | undefined, pictureCount: number): string {
+  return insertPictures(renderRichText(plainSummary), itemId, pictureCount);
+}

@@ -1,10 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchItems } from '@/lib/api';
 import { fmtItemDate, stripHtml } from '@/lib/text';
 import type { Item } from '@/lib/types';
+import ProposalPanel, { itemStatusLabel } from '../ProposalPanel';
 
 const PAGE = 25;
 type Sort = 'newest' | 'oldest';
@@ -23,7 +24,7 @@ const viewOf = (status?: string | null): View => {
 };
 
 /** Short, friendly label for the status pill: Pending/Upcoming reads as "Open". */
-const statusLabel = (status: string) => (status.trim().toLowerCase() === 'pending/upcoming' ? 'Open' : status.trim());
+const statusLabel = itemStatusLabel;
 
 /** Reuses the Projects tab's pill colours. */
 const statusClass = (status: string) => {
@@ -45,6 +46,9 @@ export default function ItemsTab({ orgId, isCommunity = false }: { orgId: string
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('newest');
   const [visible, setVisible] = useState(PAGE);
+  // Which proposal's side panel is open, as an index into the sorted, filtered list.
+  const [openIdx, setOpenIdx] = useState<number | null>(null);
+  const closePanel = useCallback(() => setOpenIdx(null), []);
 
   useEffect(() => {
     let alive = true;
@@ -65,9 +69,11 @@ export default function ItemsTab({ orgId, isCommunity = false }: { orgId: string
     };
   }, [orgId]);
 
-  // Reset pagination whenever the filters change.
+  // Reset pagination whenever the filters change, and close the panel, whose index
+  // points into the list those filters make.
   useEffect(() => {
     setVisible(PAGE);
+    setOpenIdx(null);
   }, [view, type, query, sort]);
 
   const counts = useMemo(() => {
@@ -209,11 +215,41 @@ export default function ItemsTab({ orgId, isCommunity = false }: { orgId: string
           const desc = stripHtml(it.description);
           const href = it.itemId ? `/item/${encodeURIComponent(it.itemId)}` : null;
           return (
-            <div className="proj-card pj-card-open item-card-v2" key={it.itemId || i}>
+            <div
+              className="proj-card pj-card-open item-card-v2"
+              key={it.itemId || i}
+              // Same as the Projects tab: a click opens the side panel. With a title link the link
+              // is the tab stop; without one the card itself is focusable.
+              tabIndex={href ? undefined : 0}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  setOpenIdx(i);
+                }
+              }}
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('a')) return;
+                if ((e.metaKey || e.ctrlKey) && href) {
+                  window.open(href, '_blank');
+                  return;
+                }
+                setOpenIdx(i);
+              }}
+            >
               <div className="proj-hd">
                 <div style={{ minWidth: 0 }}>
                   {href ? (
-                    <Link className="proj-name" href={href} style={{ textDecoration: 'none', color: 'inherit' }}>
+                    <Link
+                      className="proj-name"
+                      href={href}
+                      style={{ textDecoration: 'none', color: 'inherit' }}
+                      onClick={(e) => {
+                        // Plain click opens the panel; Ctrl/Cmd/Shift/middle click keeps the normal link.
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                        e.preventDefault();
+                        setOpenIdx(i);
+                      }}
+                    >
                       {it.subject || '(Untitled)'}
                     </Link>
                   ) : (
@@ -239,6 +275,16 @@ export default function ItemsTab({ orgId, isCommunity = false }: { orgId: string
           </div>
         ) : null}
       </div>
+      {openIdx !== null ? (
+        <ProposalPanel
+          orgId={orgId}
+          isCommunity={isCommunity}
+          list={list}
+          index={openIdx}
+          onClose={closePanel}
+          onStep={(d) => setOpenIdx((i) => (i === null ? i : i + d))}
+        />
+      ) : null}
     </>
   );
 }

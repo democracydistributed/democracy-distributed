@@ -7,6 +7,7 @@ import { fetchProjects } from '@/lib/api';
 import type { Formatter } from '@/lib/format';
 import { clampWords, fmtMonthYear, fmtProjectDate, htmlToText, stripHtml } from '@/lib/text';
 import type { Project, ProjectTask, ProjectsResponse } from '@/lib/types';
+import TraceBubble from '../TraceBubble';
 
 const PAGE = 25;
 const UNSPECIFIED = 'unspecified';
@@ -131,55 +132,8 @@ function itemLabel(p: Project): string | null {
   return num || (subj ? clampWords(subj, 40) : p.itemId ? 'linked item' : null);
 }
 
-/**
- * Drawer trace row: "Traces from" bubble on the left, "Leads to" bubble pinned right.
- * Gaps are dashed bubbles with a "+" badge. Money isn't in the list data yet, so "Leads to"
- * is an honest gap here (never an invented figure).
- */
-function TraceBubble({
-  label,
-  value,
-  icon,
-  href,
-  gap,
-  title,
-  aria,
-  right,
-}: {
-  label: string;
-  value: string;
-  icon: string;
-  href?: string;
-  gap?: boolean;
-  title?: string;
-  aria?: string;
-  right?: boolean;
-}) {
-  const cls = `pj-bub${gap ? ' gap' : ''}${right ? ' right' : ''}`;
-  const inner = (
-    <>
-      <span className="pj-bub-ic" aria-hidden="true">
-        {icon}
-      </span>
-      <span className="pj-bub-txt">
-        <span className="pj-bub-lbl">{label}</span>
-        <span className="pj-bub-val">{value}</span>
-      </span>
-    </>
-  );
-  if (!href) return <span className={cls}>{inner}</span>;
-  const external = href.startsWith('/contribute');
-  return external ? (
-    <a className={cls} href={href} title={title} aria-label={aria}>
-      {inner}
-    </a>
-  ) : (
-    <Link className={cls} href={href} title={title} aria-label={aria}>
-      {inner}
-    </Link>
-  );
-}
-
+/** Drawer trace row: "Traces from" on the left, "Leads to" pinned right (see TraceBubble). Money isn't in
+ *  the list data yet, so "Leads to" is an honest gap here (never an invented figure). */
 function TraceRow({ p }: { p: Project }) {
   const label = itemLabel(p);
   const subj = p.itemSubject?.trim();
