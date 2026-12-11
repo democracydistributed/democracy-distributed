@@ -224,9 +224,14 @@ export default function ProposalPanel({
   useEffect(() => {
     if (!itemId) return;
     let live = true;
+    // What the panel is drawing right now. Taken before the fetch starts, not when it returns:
+    // another fetch for the same proposal (React Strict Mode runs this effect twice in dev, and
+    // flicking next/previous can too) may have filled panelCache in the meantime, and comparing
+    // against that would call the result "unchanged" and skip the redraw, leaving the skeleton up.
+    const onScreen = panelCache.get(itemId);
     fetchItemPanel(itemId)
       .then(({ record, descriptionHtml }) => {
-        const prev = panelCache.get(itemId);
+        const prev = onScreen;
         const same =
           !!prev && prev.html === descriptionHtml && JSON.stringify(prev.record) === JSON.stringify(record);
         remember(itemId, same && prev ? prev : { record, html: descriptionHtml });
