@@ -638,6 +638,8 @@ html.light .pj-scrim { background:rgba(12,20,40,.38); }
 .pj-panel-nav button:disabled { opacity:.4; cursor:default; }
 .pj-panel-nav button:not(:disabled):hover, .pj-panel-x:hover { border-color:var(--accent); }
 .pj-panel-x { width:36px; height:36px; border-radius:6px; font-size:18px; flex:none; }
+/* Proposal panel: open-in-new-tab icon beside the close button, same box as the close button. */
+.pj-panel-open { display:flex; align-items:center; justify-content:center; text-decoration:none; box-sizing:border-box; }
 .pj-panel-body { flex:1; min-height:0; overflow-y:auto; padding:20px 18px 24px; }
 .pj-panel-title { font-family:'Playfair Display',serif; font-size:22px; font-weight:700; line-height:1.22; color:var(--th, var(--text)); margin:0 0 20px; text-wrap:balance; }
 .pj-steps { list-style:none; margin:0 0 22px; padding:0; display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
