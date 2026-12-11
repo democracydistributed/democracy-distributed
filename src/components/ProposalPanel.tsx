@@ -213,7 +213,7 @@ export default function ProposalPanel({
   // Corteza still shows up (caching is otherwise off in this app; see the docs' Caching page).
   const [fetched, setFetched] = useState<{ id: string; detail: Detail } | null>(null);
   const cached = itemId ? panelCache.get(itemId) : undefined;
-  const mine = fetched?.id === itemId ? fetched.detail : undefined;
+  const mine = fetched && fetched.id === itemId ? fetched.detail : undefined;
   const detail: Detail = !itemId
     ? { state: 'error' }
     : mine?.state === 'ok'
