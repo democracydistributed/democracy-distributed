@@ -12,8 +12,10 @@ import TraceBubble from './TraceBubble';
 /** Short, friendly label for a proposal's status: Pending/Upcoming reads as "Open". */
 export const itemStatusLabel = (status: string) => (status.trim().toLowerCase() === 'pending/upcoming' ? 'Open' : status.trim());
 
-/** Longest text a trace bubble shows before it is cut; the full text is in its tooltip. */
-const BUBBLE_MAX = 28;
+/** A trace bubble's short value, kept about as long as the project panel's ("IM-17",
+ *  "Link payment") so the pills are the same size: the kind of link, or how many there are.
+ *  The linked record's name is in the bubble's tooltip and label. */
+const countOf = (n: number, one: string, many: string) => (n > 1 ? `${n} ${many}` : one);
 
 type Detail = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: ItemRecordData; html: string };
 
@@ -21,8 +23,8 @@ type Detail = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: I
  * The trace row, laid out like the project panel's: "Traces from" on the left (the suggestions
  * behind the proposal, else the vote that decided it), "Leads to" pinned right (its projects,
  * else the rule it authorized, else its payments). Gaps are dashed "+" bubbles that lead to
- * /contribute, never invented links. When a side has more than one link, the first one shows
- * with "+N"; the full proposal page lists them all.
+ * /contribute, never invented links. A side with several links shows how many and opens the
+ * first; the full proposal page lists them all.
  */
 function ProposalTraceRow({ detail, orgId, name, isCommunity }: { detail: Detail; orgId: string; name: string; isCommunity: boolean }) {
   if (detail.state === 'loading') {
@@ -38,7 +40,6 @@ function ProposalTraceRow({ detail, orgId, name, isCommunity }: { detail: Detail
   }
 
   const d = detail.data;
-  const more = (n: number) => (n > 1 ? ` +${n - 1}` : '');
   const orgHref = orgId ? `/org/${encodeURIComponent(orgId)}` : null;
 
   // Traces from: the suggestions first (the gateway resolves the first one's subject), then the vote.
@@ -56,14 +57,15 @@ function ProposalTraceRow({ detail, orgId, name, isCommunity }: { detail: Detail
     from = (
       <TraceBubble
         label="Traces from"
-        value={clampWords(sugSubject, BUBBLE_MAX) + more(sugCount)}
+        value={countOf(sugCount, 'Suggestion', 'suggestions')}
         icon="◆"
         href={orgHref && firstSugId ? `${orgHref}?tab=suggestions&suggestion=${encodeURIComponent(firstSugId)}` : undefined}
         title={sugCount > 1 ? `${sugSubject} (and ${sugCount - 1} more)` : sugSubject}
+        aria={`Traces from suggestion: ${sugSubject}`}
       />
     );
   } else if (vote) {
-    from = <TraceBubble label="Traces from" value={clampWords(`Vote: ${voteText}`, BUBBLE_MAX)} icon="✓" title={`Vote: ${voteText}`} />;
+    from = <TraceBubble label="Traces from" value={clampWords(vote.outcome?.trim() || 'Vote', 14)} icon="✓" title={`Vote: ${voteText}`} />;
   } else {
     from = (
       <TraceBubble
@@ -90,10 +92,11 @@ function ProposalTraceRow({ detail, orgId, name, isCommunity }: { detail: Detail
       <TraceBubble
         right
         label="Leads to"
-        value={clampWords(pName, BUBBLE_MAX) + more(projects.length)}
+        value={countOf(projects.length, 'Project', 'projects')}
         icon="▲"
         href={p.projectId ? `/project/${encodeURIComponent(p.projectId)}` : undefined}
         title={projects.length > 1 ? `${pName} (and ${projects.length - 1} more)` : pName}
+        aria={`Leads to project: ${pName}`}
       />
     );
   } else if (rule) {
@@ -102,10 +105,11 @@ function ProposalTraceRow({ detail, orgId, name, isCommunity }: { detail: Detail
       <TraceBubble
         right
         label="Leads to"
-        value={clampWords(rName, BUBBLE_MAX)}
+        value="Rule"
         icon="§"
         href={rule.id ? `/constitution/${encodeURIComponent(rule.id)}` : undefined}
         title={rName}
+        aria={`Leads to rule: ${rName}`}
       />
     );
   } else if (payments.length) {
@@ -115,10 +119,11 @@ function ProposalTraceRow({ detail, orgId, name, isCommunity }: { detail: Detail
       <TraceBubble
         right
         label="Leads to"
-        value={clampWords(tName, BUBBLE_MAX) + more(payments.length)}
+        value={countOf(payments.length, 'Payment', 'payments')}
         icon="$"
         href={t.transactionId ? `/transaction/${encodeURIComponent(t.transactionId)}` : undefined}
         title={payments.length > 1 ? `${tName} (and ${payments.length - 1} more)` : tName}
+        aria={`Leads to payment: ${tName}`}
       />
     );
   } else {
