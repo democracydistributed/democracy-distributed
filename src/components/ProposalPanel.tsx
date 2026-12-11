@@ -6,11 +6,25 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchItemPanel } from '@/lib/api';
 import { clampWords, fmtItemDate, htmlToText } from '@/lib/text';
 import type { Item, ItemRecordData } from '@/lib/types';
+import PanelMetaRow, { PanelTag } from './PanelMetaRow';
 import ProposalDescription from './ProposalDescription';
 import TraceBubble from './TraceBubble';
 
 /** Short, friendly label for a proposal's status: Pending/Upcoming reads as "Open". */
 export const itemStatusLabel = (status: string) => (status.trim().toLowerCase() === 'pending/upcoming' ? 'Open' : status.trim());
+
+/** Statuses still waiting for a decision (IM-17). The list's Open tab and the pill colours use them. */
+export const OPEN_STATUSES = ['pending/upcoming', 'received', 'referred', 'deferred'];
+
+/** The status pill's colour (the Projects tab's pill classes), in the list and the panel. */
+export const itemStatusClass = (status: string) => {
+  const k = status.trim().toLowerCase();
+  if (k === 'deferred') return 'back';
+  if (OPEN_STATUSES.includes(k)) return 'prog';
+  if (k === 'adopted' || k === 'adopted as amended') return 'done';
+  if (k === 'lost' || k === 'withdrawn') return 'off';
+  return 'todo';
+};
 
 /** A trace bubble's short value, kept about as long as the project panel's ("IM-17",
  *  "Link payment") so the pills are the same size: the kind of link, or how many there are.
@@ -333,15 +347,18 @@ export default function ProposalPanel({
         </div>
 
         <div className="pj-panel-body" ref={bodyRef}>
-          <h3 className="pj-panel-title" style={{ marginBottom: 10 }}>
+          <h3 className="pj-panel-title" style={{ marginBottom: 12 }}>
             {title}
           </h3>
-          <div className="pj-meta" style={{ marginTop: 0, marginBottom: 22 }}>
-            {it.itemNumber ? <span className="item-num">{it.itemNumber}</span> : null}
-            {it.type ? <span className="item-chip item-chip-type">{it.type}</span> : null}
-            {dateStr ? <span>{dateStr}</span> : null}
-            {it.status ? <span>{itemStatusLabel(it.status)}</span> : null}
-          </div>
+          {/* No person: the /items gateway doesn't send who wrote the proposal yet. */}
+          <PanelMetaRow
+            date={dateStr}
+            status={it.status ? itemStatusLabel(it.status) : null}
+            statusClass={it.status ? itemStatusClass(it.status) : undefined}
+            number={it.itemNumber}
+          >
+            {it.type ? <PanelTag>{it.type}</PanelTag> : null}
+          </PanelMetaRow>
 
           <div className="pj-lbl" style={{ marginBottom: 10 }}>
             Description
