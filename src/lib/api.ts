@@ -111,8 +111,10 @@ export async function fetchPilotCounts(): Promise<PilotCounts> {
   return { orgs: Math.max(0, Math.floor(orgs)), volunteers: Math.max(0, Math.floor(volunteers)) };
 }
 
+/** Reads projects through our own server route (src/app/api/projects), which adds each
+ *  project's creator as a handle. The gateway only sends their user ID. */
 export async function fetchProjects(orgId: string): Promise<ProjectsResponse> {
-  const res = await gatewayFetch(`${PROJECTS_ENDPOINT}?orgId=${encodeURIComponent(orgId)}`);
+  const res = await gatewayFetch(`/api/projects?orgId=${encodeURIComponent(orgId)}`);
   if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
   const data = await res.json();
   if (!data || !Array.isArray(data.projects)) throw new Error('Unexpected response shape');

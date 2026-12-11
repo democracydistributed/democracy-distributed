@@ -212,7 +212,7 @@ export default function OrgPage({ orgId, initialOrg, initialSankey, initialError
         ) : null}
 
         {/* PROJECTS */}
-        <div className={`tab-pane${activeTab === 'projects' ? ' active' : ''}`} role="tabpanel" id="panel-projects" aria-labelledby="tab-projects">{visited.has('projects') ? <ProjectsTab orgId={orgId} fmt={fmt} /> : null}</div>
+        <div className={`tab-pane${activeTab === 'projects' ? ' active' : ''}`} role="tabpanel" id="panel-projects" aria-labelledby="tab-projects">{visited.has('projects') ? <ProjectsTab orgId={orgId} fmt={fmt} isCommunity={isCommunity} /> : null}</div>
 
         {/* PEOPLE */}
         <div className={`tab-pane${activeTab === 'people' ? ' active' : ''}`} role="tabpanel" id="panel-people" aria-labelledby="tab-people">{visited.has('people') ? <PeopleTab orgId={orgId} isCommunity={isCommunity} /> : null}</div>

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { creatorLabels } from '@/lib/creator-label';
 import { fetchItemServer } from '@/lib/server-api';
 import { proposalDescriptionHtml } from '@/lib/rich-text';
 
@@ -14,6 +15,10 @@ export async function GET(_req: NextRequest, { params }: { params: { itemId: str
 
   const record = await fetchItemServer(itemId).catch(() => null);
   if (!record) return NextResponse.json({ error: 'Could not load this item' }, { status: 502 });
+
+  // Who created it, shown in the panel's detail row: a handle, never an email or the raw ID.
+  const labels = await creatorLabels([record.createdBy]);
+  record.author = (record.createdBy && labels.get(record.createdBy)) || null;
 
   const descriptionHtml = proposalDescriptionHtml(record.plainSummary, record.itemId || itemId, record.attachments?.length ?? 0);
   // Same rule as the gateway proxy: the browser never caches gateway data on its own.

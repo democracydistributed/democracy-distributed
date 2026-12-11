@@ -7,6 +7,7 @@ import { fetchProjects } from '@/lib/api';
 import type { Formatter } from '@/lib/format';
 import { clampWords, fmtMonthYear, fmtProjectDate, htmlToText, stripHtml } from '@/lib/text';
 import type { Project, ProjectTask, ProjectsResponse } from '@/lib/types';
+import PanelMetaRow, { PanelTag } from '../PanelMetaRow';
 import TraceBubble from '../TraceBubble';
 
 const PAGE = 25;
@@ -173,7 +174,6 @@ function TraceRow({ p }: { p: Project }) {
   );
 }
 
-const STATUS_STEPS = ['Backlog', 'To Do', 'In Progress', 'Done'];
 const TASKS_SHOWN = 5;
 
 /** One task inside the project drawer: a row that expands in place (no second panel). */
@@ -225,11 +225,14 @@ function ProjectPanel({
   index,
   onClose,
   onStep,
+  isCommunity,
 }: {
   list: PreparedProject[];
   index: number;
   onClose: () => void;
   onStep: (d: number) => void;
+  /** Community-layout org (POD group or DD Government). Only these show who created a project. */
+  isCommunity: boolean;
 }) {
   const [closing, setClosing] = useState(false);
   const requestClose = useCallback(() => {
@@ -307,11 +310,9 @@ function ProjectPanel({
   if (!p) return null;
 
   const c = p.counts;
-  const due = fmtProjectDate(p.dueDate);
-  const added = fmtMonthYear(p.createdAt);
+  const added = fmtProjectDate(p.createdAt);
   const projNo = p.projectNumber?.trim();
   const paras = p.desc ? htmlToText(p.description).split('\n').filter(Boolean) : [];
-  const stepIdx = STATUS_STEPS.findIndex((s) => s.toLowerCase() === (p.status ?? '').trim().toLowerCase());
   const domains = p.domainKeys.filter((k) => k !== UNSPECIFIED);
   const shownTasks = showAll ? p.preparedTasks : p.preparedTasks.slice(0, TASKS_SHOWN);
   const hiddenCount = p.preparedTasks.length - shownTasks.length;
@@ -354,36 +355,22 @@ function ProjectPanel({
         </div>
 
         <div className="pj-panel-body" ref={bodyRef}>
-          <h3 className="pj-panel-title" style={{ marginBottom: 10 }}>
+          <h3 className="pj-panel-title" style={{ marginBottom: 12 }}>
             {p.name || '(Untitled)'}
           </h3>
-          <div className="pj-meta" style={{ marginTop: 0, marginBottom: 22 }}>
-            {added ? <span>Added {added}</span> : null}
-            {due ? <span>Due {due}</span> : null}
-            {projNo ? <span>#{projNo}</span> : null}
+          <PanelMetaRow
+            person={isCommunity && p.author ? { name: p.author } : null}
+            date={added}
+            status={p.status}
+            statusClass={p.status ? statusClass(p.status) : undefined}
+            number={projNo ? `#${projNo}` : null}
+          >
             {domains.map((k) => (
-              <DomainTag key={k} k={k} />
+              <PanelTag key={k} color={domainColor(k)}>
+                {domainLabel(k)}
+              </PanelTag>
             ))}
-          </div>
-
-          {stepIdx >= 0 ? (
-            <ol className="pj-steps" aria-label={`Status: ${p.status}`}>
-              {STATUS_STEPS.map((s, i) => (
-                <li
-                  key={s}
-                  className={i < stepIdx ? 'past' : i === stepIdx ? 'now' : ''}
-                  aria-current={i === stepIdx ? 'step' : undefined}
-                >
-                  <i />
-                  {s}
-                </li>
-              ))}
-            </ol>
-          ) : p.status ? (
-            <div className="pj-mono" style={{ marginBottom: 22 }}>
-              {p.status}
-            </div>
-          ) : null}
+          </PanelMetaRow>
 
 
           <div className="pj-lbl" style={{ marginBottom: 10 }}>
@@ -503,7 +490,7 @@ function ProjectPanel({
   );
 }
 
-export default function ProjectsTab({ orgId, fmt }: { orgId: string; fmt: Formatter }) {
+export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId: string; fmt: Formatter; isCommunity?: boolean }) {
   const [data, setData] = useState<ProjectsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE);
@@ -805,6 +792,7 @@ export default function ProjectsTab({ orgId, fmt }: { orgId: string; fmt: Format
           index={openIdx}
           onClose={closePanel}
           onStep={(d) => setOpenIdx((i) => (i === null ? i : i + d))}
+          isCommunity={isCommunity}
         />
       ) : null}
     </>

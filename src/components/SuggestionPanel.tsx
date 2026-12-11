@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { fetchTeams, setSuggestionTeam } from '@/lib/api';
 import { fmtProjectDate, SHOW_SUGGESTION_STATUS, suggestionHeadline } from '@/lib/text';
 import type { Suggestion } from '@/lib/types';
+import PanelMetaRow, { PanelTag } from './PanelMetaRow';
 import VoteControl from './VoteControl';
 
 /** The progress bar's stages, in order. These are the Suggestion module's Status options
@@ -12,6 +13,15 @@ import VoteControl from './VoteControl';
  *  moving it along, so it shows as a plain label with no bar. If the module's options change,
  *  change this list to match. */
 const STAGES = ['New', 'Reviewed', 'Promoted'];
+
+/** The status pill's colour, matching the proposal and project pills: still open in the accent,
+ *  Promoted in green, Dismissed in red. */
+const suggestionStatusClass = (status: string) => {
+  const k = status.trim().toLowerCase();
+  if (k === 'promoted') return 'done';
+  if (k === 'dismissed') return 'off';
+  return 'prog';
+};
 
 // Same link the item, project and transaction pages have, to this record in Corteza's own UI.
 const CORTEZA_SUGGESTION_RECORD_URL = 'https://app.democracydistributed.com/compose/ns/DD/pages/404436937705783297/record';
@@ -165,10 +175,6 @@ export default function SuggestionPanel({
 
   const submitted = fmtProjectDate(s.createdAt);
   const stageIdx = SHOW_SUGGESTION_STATUS ? STAGES.findIndex((x) => x.toLowerCase() === (s.status ?? '').trim().toLowerCase()) : -1;
-  // Blank values are left out, not shown as "—".
-  const rows: { label: string; value: ReactNode }[] = [];
-  if (s.ref) rows.push({ label: 'Reference', value: s.ref });
-
   // The org's name in the text is a link to its page. The name is the one saved in the subject
   // when the request was made ("Financial data request: <name>"), and the link goes by the org's
   // ID, so a later rename never breaks it: the link still works, it just shows the old name.
@@ -186,6 +192,10 @@ export default function SuggestionPanel({
       </>
     );
   };
+
+  // The org accent lives on an ancestor ([data-org-type]) the portal leaves behind; the detail
+  // row carries it across so its tags match the proposal and project panels.
+  const orgType = document.querySelector('[data-org-type]')?.getAttribute('data-org-type') ?? undefined;
 
   // Portal to <body>: an ancestor with a transform would otherwise anchor position:fixed to itself.
   return createPortal(
@@ -218,19 +228,19 @@ export default function SuggestionPanel({
         </div>
 
         <div className="pj-panel-body">
-          <h3 className="pj-panel-title">{title}</h3>
+          <h3 className="pj-panel-title" style={{ marginBottom: 12 }}>
+            {title}
+          </h3>
 
-          <div className="sugg-panel-meta">
-            {s.author ? (
-              <span className="sugg-author">
-                <span className={s.anonymous ? 'sugg-avatar-anon' : 'sugg-avatar'} aria-hidden="true">
-                  {s.anonymous ? '?' : s.author[0].toUpperCase()}
-                </span>
-                {s.author}
-              </span>
-            ) : null}
-            {submitted ? <span>{submitted}</span> : null}
-            {s.department || s.category ? <span className="sugg-chip">{s.department || s.category}</span> : null}
+          <PanelMetaRow
+            person={s.author ? { name: s.author, anonymous: s.anonymous } : null}
+            date={submitted}
+            status={SHOW_SUGGESTION_STATUS ? s.status : null}
+            statusClass={s.status ? suggestionStatusClass(s.status) : undefined}
+            number={s.ref}
+            orgType={orgType}
+          >
+            {s.department || s.category ? <PanelTag>{s.department || s.category}</PanelTag> : null}
             {!s.department && s.suggestionId ? (
               <span className="sugg-team-add">
                 <button type="button" className="sugg-chip sugg-chip-add" aria-expanded={pickerOpen} onClick={openPicker}>
@@ -250,8 +260,7 @@ export default function SuggestionPanel({
                 ) : null}
               </span>
             ) : null}
-            {SHOW_SUGGESTION_STATUS && s.status ? <span className="sugg-status">{s.status}</span> : null}
-          </div>
+          </PanelMetaRow>
 
           {lines.length ? (
             lines.map((l, i) =>
@@ -270,7 +279,7 @@ export default function SuggestionPanel({
             <p className="sugg-panel-desc pj-empty">No description yet.</p>
           )}
 
-          {stageIdx >= 0 || rows.length ? <div className="sugg-panel-rule" /> : null}
+          {stageIdx >= 0 ? <div className="sugg-panel-rule" /> : null}
 
           {stageIdx >= 0 ? (
             <ol
@@ -290,13 +299,6 @@ export default function SuggestionPanel({
               ))}
             </ol>
           ) : null}
-
-          {rows.map((r) => (
-            <div className="sugg-panel-row" key={r.label}>
-              <span className="pj-lbl">{r.label}</span>
-              <span>{r.value}</span>
-            </div>
-          ))}
         </div>
 
         {s.suggestionId ? (

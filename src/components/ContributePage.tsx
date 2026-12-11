@@ -174,7 +174,7 @@ export default function ContributePage({ govOrgId }: { govOrgId: string | null }
             ) : activeTab === 'items' ? (
               <ItemsTab orgId={govOrgId} isCommunity />
             ) : activeTab === 'projects' ? (
-              <ProjectsTab orgId={govOrgId} fmt={fmt} />
+              <ProjectsTab orgId={govOrgId} fmt={fmt} isCommunity />
             ) : activeTab === 'people' ? (
               <PeopleTab orgId={govOrgId} />
             ) : (

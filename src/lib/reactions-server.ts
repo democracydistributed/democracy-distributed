@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
-import { findRecords, lookupUserHandle, readRecord, recordExists, type FoundRecord, type WriteIdentity } from '@/lib/corteza-write';
+import { memberLabel } from '@/lib/creator-label';
+import { findRecords, readRecord, recordExists, type FoundRecord, type WriteIdentity } from '@/lib/corteza-write';
 
 // Shared by the reactions routes (src/app/api/reactions). Server-only.
 
@@ -92,9 +93,7 @@ export async function authorLabel(identity: WriteIdentity, rec: FoundRecord): Pr
   const fingerprint = rec.values.Anon_Fingerprint;
   if (fingerprint) return anonHandle(fingerprint);
 
-  const handle = await lookupUserHandle(identity, rec.createdBy);
-  if (handle && !handle.includes('@')) return handle;
-  return `member_${createHash('sha256').update(`dd_member_label:${rec.createdBy}`).digest('hex').slice(0, 4)}`;
+  return memberLabel(identity, rec.createdBy);
 }
 
 /** The visitor's existing reaction record for this item, if any. Everything that goes

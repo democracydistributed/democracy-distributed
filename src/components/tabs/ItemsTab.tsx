@@ -5,18 +5,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchItems } from '@/lib/api';
 import { fmtItemDate, stripHtml } from '@/lib/text';
 import type { Item } from '@/lib/types';
-import ProposalPanel, { itemStatusLabel } from '../ProposalPanel';
+import ProposalPanel, { itemStatusClass, itemStatusLabel, OPEN_STATUSES } from '../ProposalPanel';
 
 const PAGE = 25;
 type Sort = 'newest' | 'oldest';
 type View = 'open' | 'decided' | 'none';
 
 /**
- * Which Item statuses still wait for a decision (IM-17). Everything else with a status is Decided;
- * a blank status gets its own "No status" tab, shown only when some item has none.
+ * Items whose status is in OPEN_STATUSES (IM-17) still wait for a decision. Everything else with a
+ * status is Decided; a blank status gets its own "No status" tab, shown only when some item has none.
  */
-export const OPEN_STATUSES = ['pending/upcoming', 'received', 'referred', 'deferred'];
-
 const viewOf = (status?: string | null): View => {
   const k = (status ?? '').trim().toLowerCase();
   if (!k) return 'none';
@@ -26,15 +24,8 @@ const viewOf = (status?: string | null): View => {
 /** Short, friendly label for the status pill: Pending/Upcoming reads as "Open". */
 const statusLabel = itemStatusLabel;
 
-/** Reuses the Projects tab's pill colours. */
-const statusClass = (status: string) => {
-  const k = status.trim().toLowerCase();
-  if (k === 'deferred') return 'back';
-  if (OPEN_STATUSES.includes(k)) return 'prog';
-  if (k === 'adopted' || k === 'adopted as amended') return 'done';
-  if (k === 'lost' || k === 'withdrawn') return 'off';
-  return 'todo';
-};
+/** Reuses the Projects tab's pill colours (shared with the proposal panel). */
+const statusClass = itemStatusClass;
 
 export default function ItemsTab({ orgId, isCommunity = false }: { orgId: string; isCommunity?: boolean }) {
   // POD (community) orgs call these Proposals; government orgs call them Decisions.
