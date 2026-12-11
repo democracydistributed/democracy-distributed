@@ -15,6 +15,30 @@ export const itemStatusLabel = (status: string) => (status.trim().toLowerCase() 
 /** A trace bubble's short value, kept about as long as the project panel's ("IM-17",
  *  "Link payment") so the pills are the same size: the kind of link, or how many there are.
  *  The linked record's name is in the bubble's tooltip and label. */
+/** Proposal records already loaded in this visit, by proposal ID. Kept outside the panel, so
+ *  closing it and opening the same proposal again shows it at once with no loading. Capped so a
+ *  long visit doesn't keep every proposal; the oldest is dropped first. */
+const panelCache = new Map<string, { record: ItemRecordData; html: string }>();
+const PANEL_CACHE_MAX = 100;
+function remember(itemId: string, entry: { record: ItemRecordData; html: string }) {
+  panelCache.delete(itemId);
+  panelCache.set(itemId, entry);
+  if (panelCache.size > PANEL_CACHE_MAX) panelCache.delete(panelCache.keys().next().value as string);
+}
+
+/** Grey bars that pulse where the description will be, while it loads. */
+function DescriptionSkeleton() {
+  return (
+    <div className="pj-skel" aria-busy="true" aria-label="Loading description">
+      <span style={{ width: '92%' }} />
+      <span style={{ width: '100%' }} />
+      <span style={{ width: '84%' }} />
+      <span style={{ width: '96%' }} />
+      <span style={{ width: '58%' }} />
+    </div>
+  );
+}
+
 const countOf = (n: number, one: string, many: string) => (n > 1 ? `${n} ${many}` : one);
 
 type Detail = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: ItemRecordData; html: string };
@@ -184,29 +208,27 @@ export default function ProposalPanel({
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // The list doesn't carry the trace links or the formatted description, so the record is
-  // fetched when a proposal is shown. Fetched records are kept, so stepping back and forth
-  // doesn't load them again.
-  const cache = useRef(new Map<string, { record: ItemRecordData; html: string }>());
-  const [detail, setDetail] = useState<Detail>({ state: 'loading' });
+  // fetched when a proposal is shown, and kept in panelCache. A proposal already loaded in this
+  // visit is drawn straight from the cache on the first render, with no loading state.
+  const [fetched, setFetched] = useState<{ id: string; detail: Detail } | null>(null);
+  const cached = itemId ? panelCache.get(itemId) : undefined;
+  const detail: Detail = !itemId
+    ? { state: 'error' }
+    : cached
+      ? { state: 'ok', data: cached.record, html: cached.html }
+      : fetched?.id === itemId
+        ? fetched.detail
+        : { state: 'loading' };
   useEffect(() => {
-    if (!itemId) {
-      setDetail({ state: 'error' });
-      return;
-    }
-    const hit = cache.current.get(itemId);
-    if (hit) {
-      setDetail({ state: 'ok', data: hit.record, html: hit.html });
-      return;
-    }
+    if (!itemId || panelCache.has(itemId)) return;
     let live = true;
-    setDetail({ state: 'loading' });
     fetchItemPanel(itemId)
       .then(({ record, descriptionHtml }) => {
-        cache.current.set(itemId, { record, html: descriptionHtml });
-        if (live) setDetail({ state: 'ok', data: record, html: descriptionHtml });
+        remember(itemId, { record, html: descriptionHtml });
+        if (live) setFetched({ id: itemId, detail: { state: 'ok', data: record, html: descriptionHtml } });
       })
       .catch(() => {
-        if (live) setDetail({ state: 'error' });
+        if (live) setFetched({ id: itemId, detail: { state: 'error' } });
       });
     return () => {
       live = false;
@@ -273,10 +295,10 @@ export default function ProposalPanel({
   const fullHref = itemId ? `/item/${encodeURIComponent(itemId)}` : null;
   const dateStr = fmtItemDate(it.date);
   // The description is formatted exactly as on the proposal page (headings, lists, links,
-  // pictures). Until that loads, or if it can't, the list's plain text stands in, with
-  // picture markers ("[image 2]") left out.
+  // pictures). While it loads, a skeleton shows in its place. Only if it can't load does the
+  // list's plain text stand in, with picture markers ("[image 2]") left out.
   const richHtml = detail.state === 'ok' ? detail.html : '';
-  const paras = richHtml
+  const paras = richHtml || detail.state === 'loading'
     ? []
     : htmlToText(it.description || '')
         .replace(/\[image\s+\d{1,2}\]/gi, '')
@@ -350,6 +372,8 @@ export default function ProposalPanel({
             <div className="pj-rich">
               <ProposalDescription html={richHtml} />
             </div>
+          ) : detail.state === 'loading' ? (
+            <DescriptionSkeleton />
           ) : paras.length ? (
             paras.map((x, i) => (
               <p className="pj-para" key={i}>
@@ -357,7 +381,7 @@ export default function ProposalPanel({
               </p>
             ))
           ) : (
-            <p className="pj-para pj-empty">{detail.state === 'loading' ? 'Loading…' : 'No description yet.'}</p>
+            <p className="pj-para pj-empty">No description yet.</p>
           )}
 
           <ProposalTraceRow detail={detail} orgId={orgId} name={title} isCommunity={isCommunity} />
