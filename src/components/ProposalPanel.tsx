@@ -208,26 +208,32 @@ export default function ProposalPanel({
   const bodyRef = useRef<HTMLDivElement>(null);
 
   // The list doesn't carry the trace links or the formatted description, so the record is
-  // fetched when a proposal is shown, and kept in panelCache. A proposal already loaded in this
-  // visit is drawn straight from the cache on the first render, with no loading state.
+  // fetched each time a proposal is shown. A copy kept in panelCache is drawn at once while that
+  // fetch runs, then replaced by the fresh copy if anything changed, so an edit made directly in
+  // Corteza still shows up (caching is otherwise off in this app; see the docs' Caching page).
   const [fetched, setFetched] = useState<{ id: string; detail: Detail } | null>(null);
   const cached = itemId ? panelCache.get(itemId) : undefined;
+  const mine = fetched?.id === itemId ? fetched.detail : undefined;
   const detail: Detail = !itemId
     ? { state: 'error' }
-    : cached
-      ? { state: 'ok', data: cached.record, html: cached.html }
-      : fetched?.id === itemId
-        ? fetched.detail
-        : { state: 'loading' };
+    : mine?.state === 'ok'
+      ? mine
+      : cached
+        ? { state: 'ok', data: cached.record, html: cached.html }
+        : mine ?? { state: 'loading' };
   useEffect(() => {
-    if (!itemId || panelCache.has(itemId)) return;
+    if (!itemId) return;
     let live = true;
     fetchItemPanel(itemId)
       .then(({ record, descriptionHtml }) => {
-        remember(itemId, { record, html: descriptionHtml });
-        if (live) setFetched({ id: itemId, detail: { state: 'ok', data: record, html: descriptionHtml } });
+        const prev = panelCache.get(itemId);
+        const same =
+          !!prev && prev.html === descriptionHtml && JSON.stringify(prev.record) === JSON.stringify(record);
+        remember(itemId, same && prev ? prev : { record, html: descriptionHtml });
+        if (live && !same) setFetched({ id: itemId, detail: { state: 'ok', data: record, html: descriptionHtml } });
       })
       .catch(() => {
+        // With a copy on screen, a failed refresh leaves that copy in place.
         if (live) setFetched({ id: itemId, detail: { state: 'error' } });
       });
     return () => {
