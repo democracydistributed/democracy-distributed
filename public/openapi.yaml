@@ -1,0 +1,983 @@
+openapi: 3.0.3
+info:
+  title: Democracy Distributed public read API
+  version: 0.1.0
+  description: |
+    Read-only JSON API for Democracy Distributed (DD) data: organizations, their finances,
+    decisions (items/proposals), projects, people, suggestions and activity. It's the same
+    API the website uses, and no key or sign-in is needed.
+
+    This file is the source of truth for the API docs. It covers reads only: writes
+    (suggestions, votes, reactions, meetings, pilot signup) and admin routes are left out on purpose.
+
+    **Two ways in**
+
+    - From a browser or any client: call the website, `https://democracydistributed.com`.
+      `/api/gateway/*` is a same-origin proxy to Corteza's Integration Gateway, and the other
+      `/api/*` routes are the site's own server routes.
+    - From a server or script: you can also call the gateway directly at
+      `https://app.democracydistributed.com/api/gateway/<same path>`, for example
+      `https://app.democracydistributed.com/api/gateway/orgs`. Browsers can't do this, because
+      the gateway's CORS headers are malformed.
+
+    **Conventions**
+
+    - IDs are numeric strings, e.g. `406019364987666433` (City of Toronto).
+    - Responses are never cached by the browser (`cache-control: no-store`), except images.
+    - Some gateway workflows return the JSON document as a JSON *string*; if the body parses
+      to a string, parse it a second time (the site's own client does this for `/item`,
+      `/project`, `/people` and `/pilot/counts`).
+    - Shapes are early and still evolving. Most fields can be missing or `null`.
+  contact:
+    name: Democracy Distributed
+    url: https://democracy-distributed.gitbook.io/democracy-distributed-docs
+  license:
+    name: See repository LICENSE
+    url: https://github.com/democracydistributed/democracy-distributed/blob/main/LICENSE
+servers:
+  - url: https://democracydistributed.com
+    description: Production website (gateway proxy and site routes)
+tags:
+  - name: Organizations
+  - name: Finances
+  - name: Decisions
+    description: Items, shown on the site as proposals.
+  - name: Projects
+  - name: People
+  - name: Suggestions
+  - name: Activity
+  - name: Images
+  - name: Site
+paths:
+  /api/gateway/orgs:
+    get:
+      tags: [Organizations]
+      operationId: listOrgs
+      summary: List all publicly listed organizations
+      description: Gateway workflow `/orgs`. Older deployments returned a bare array instead of `{ orgs }`; treat a bare array as the `orgs` list.
+      responses:
+        '200':
+          description: The organizations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgsResponse'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/org:
+    get:
+      tags: [Organizations]
+      operationId: getOrg
+      summary: One organization's details
+      description: Gateway workflow `/org`.
+      parameters:
+        - $ref: '#/components/parameters/orgId'
+      responses:
+        '200':
+          description: The organization.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Org'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/sankey:
+    get:
+      tags: [Finances]
+      operationId: getSankey
+      summary: An organization's revenue and spending as nested trees
+      description: |
+        Gateway workflow `/sankey`. `revenue_data` and `spending_data` follow the organization's
+        budget categories; the deepest levels hold individual ledger entries (in `entries` or
+        `children`). An entry with `hasChain: true` has a decision chain you can read with `/trace`.
+      parameters:
+        - $ref: '#/components/parameters/orgId'
+      responses:
+        '200':
+          description: The revenue and spending trees.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sankey'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/ledger:
+    get:
+      tags: [Finances]
+      operationId: getLedgerEntry
+      summary: One ledger entry (a single payment or receipt)
+      description: Gateway workflow `/ledger` (API_Ledger Record v1).
+      parameters:
+        - $ref: '#/components/parameters/ledgerId'
+      responses:
+        '200':
+          description: The ledger entry. On a miss, `error` is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LedgerEntry'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/trace:
+    get:
+      tags: [Finances]
+      operationId: getTrace
+      summary: The accountability chain behind one ledger entry
+      description: |
+        Gateway workflow `/trace`. Walks from a payment back to the project, decision (item),
+        vote, suggestion and legal basis it is linked to. Any link can be missing; a partial chain is normal.
+      parameters:
+        - $ref: '#/components/parameters/ledgerId'
+      responses:
+        '200':
+          description: The chain.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Trace'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/constitution:
+    get:
+      tags: [Finances]
+      operationId: getConstitution
+      summary: One constitution or legal-basis record
+      description: Gateway workflow `/constitution` (API_Constitution Record).
+      parameters:
+        - name: id
+          in: query
+          required: true
+          description: Constitution / legal-basis record ID.
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: The record. On a miss, `error` is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Constitution'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/items:
+    get:
+      tags: [Decisions]
+      operationId: listItems
+      summary: An organization's decisions (items / proposals)
+      description: Gateway workflow `/items`.
+      parameters:
+        - $ref: '#/components/parameters/orgId'
+      responses:
+        '200':
+          description: The items.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ItemSummary' }
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/item:
+    get:
+      tags: [Decisions]
+      operationId: getItem
+      summary: One decision (item / proposal) with what it traces from and leads to
+      description: Gateway workflow `/item` (API_Item Record). May arrive as a JSON string.
+      parameters:
+        - name: itemId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: The item. On a miss, `error` is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/projects:
+    get:
+      tags: [Projects]
+      operationId: listProjects
+      summary: An organization's projects, with their public tasks
+      description: Gateway workflow `/projects`.
+      parameters:
+        - $ref: '#/components/parameters/orgId'
+      responses:
+        '200':
+          description: The projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectsResponse'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/project:
+    get:
+      tags: [Projects]
+      operationId: getProject
+      summary: One project with its authorizing item and spending
+      description: Gateway workflow `/project` (API_Project Record). May arrive as a JSON string.
+      parameters:
+        - name: projectId
+          in: query
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: The project. On a miss, `error` is set.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/people:
+    get:
+      tags: [People]
+      operationId: getPeople
+      summary: An organization's officials, members and departments
+      description: |
+        Gateway workflow `/people` (API_People Endpoint). `officials` are roles in the real-world
+        organization; `members` are people who joined the organization on DD. `counts.officials`
+        is the total before `limit` is applied. May arrive as a JSON string.
+      parameters:
+        - $ref: '#/components/parameters/orgId'
+        - name: limit
+          in: query
+          required: false
+          description: Caps the officials list. The org page uses 12.
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The people.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PeopleResponse'
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/gateway/pilot/counts:
+    get:
+      tags: [Site]
+      operationId: getPilotCounts
+      summary: Pilot program totals (organizations and volunteers)
+      description: Gateway workflow `/pilot/counts`. Values may arrive as strings; older versions used `organizations` / `vols`.
+      responses:
+        '200':
+          description: The totals.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  orgs: { oneOf: [{ type: integer }, { type: string }] }
+                  volunteers: { oneOf: [{ type: integer }, { type: string }] }
+        '502': { $ref: '#/components/responses/GatewayUnreachable' }
+  /api/suggestions:
+    get:
+      tags: [Suggestions]
+      operationId: listSuggestions
+      summary: An organization's suggestions, newest first
+      description: |
+        Site route (src/app/api/suggestions/route.ts). Read with DD's anonymous account, or the
+        signed-in member's, so Corteza permissions apply. Up to 500, newest first. Email addresses
+        and anonymous fingerprints are never included. `myVote` is the calling visitor's own vote.
+      parameters:
+        - $ref: '#/components/parameters/orgId'
+      responses:
+        '200':
+          description: The suggestions.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items: { $ref: '#/components/schemas/Suggestion' }
+                  total: { type: integer }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Reauth' }
+        '502': { $ref: '#/components/responses/ServerError' }
+  /api/suggestions/teams:
+    get:
+      tags: [Suggestions]
+      operationId: listTeams
+      summary: An organization's top-level teams (departments), names and IDs only
+      description: Site route. Used by the "+ Add team" picker on suggestions.
+      parameters:
+        - $ref: '#/components/parameters/orgId'
+      responses:
+        '200':
+          description: The teams, sorted by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, enum: [true] }
+                  teams:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { $ref: '#/components/schemas/Id' }
+                        name: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Reauth' }
+        '502': { $ref: '#/components/responses/ServerError' }
+  /api/activity:
+    get:
+      tags: [Activity]
+      operationId: getActivity
+      summary: An organization's meetings, agendas and decisions
+      description: |
+        Site route (src/app/api/activity/route.ts), built from the Meeting and
+        Item_Meeting_Connection modules on each request. Nothing is stored.
+      parameters:
+        - $ref: '#/components/parameters/orgId'
+      responses:
+        '200':
+          description: The activity feed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Activity'
+        '400': { $ref: '#/components/responses/BadRequestPlain' }
+        '401': { $ref: '#/components/responses/Reauth' }
+        '502': { $ref: '#/components/responses/ServerErrorPlain' }
+  /api/reactions/summary:
+    get:
+      tags: [Finances]
+      operationId: getReactionSummary
+      summary: Reactions to one budget category, with totals and recent responses
+      description: |
+        Site route. `relatedTo` is the category's full path as shown in the Sankey, and must
+        start with `<orgId> → `. `who` is a member's handle or an anonymous label like
+        `anon_7f3a9c`. `mine` is the calling visitor's own reaction.
+      parameters:
+        - $ref: '#/components/parameters/orgId'
+        - name: relatedTo
+          in: query
+          required: true
+          description: Category path, e.g. `406019364987666433 → Spending → Transit`.
+          schema: { type: string }
+        - name: year
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1990, maximum: 2100 }
+      responses:
+        '200':
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, enum: [true] }
+                  total: { type: integer }
+                  counts:
+                    type: object
+                    description: Count per reaction (Reasonable, Surprised, Confused, Concerned).
+                    additionalProperties: { type: integer }
+                  latest:
+                    type: array
+                    description: Up to 30 recent responses, newest first.
+                    items:
+                      type: object
+                      properties:
+                        reaction: { type: string }
+                        who: { type: string, nullable: true }
+                        when: { type: string, format: date-time, nullable: true }
+                  mine: { type: string, nullable: true }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Reauth' }
+        '502': { $ref: '#/components/responses/ServerError' }
+  /api/item-panel/{itemId}:
+    get:
+      tags: [Decisions]
+      operationId: getItemPanel
+      summary: One item plus its description as safe, formatted HTML
+      description: Site route used by the proposal side panel. `descriptionHtml` is cleaned rich text with pictures in place.
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: The item and its formatted description.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  record: { $ref: '#/components/schemas/Item' }
+                  descriptionHtml: { type: string }
+        '404': { $ref: '#/components/responses/NotFoundPlain' }
+        '502': { $ref: '#/components/responses/ServerErrorPlain' }
+  /api/item-image/{itemId}/{n}:
+    get:
+      tags: [Images]
+      operationId: getItemImage
+      summary: Picture number N attached to an item
+      description: Picture N (1-based, in upload order) of the item's attachments. Images only. Cached 10 minutes in the browser.
+      parameters:
+        - name: itemId
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Id' }
+        - name: n
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        '200':
+          description: The image.
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        '404': { description: No such picture. }
+        '502': { description: Corteza unreachable. }
+  /api/org-image/{id}:
+    get:
+      tags: [Images]
+      operationId: getOrgImage
+      summary: An organization's logo
+      description: |
+        Serves the attachment named by an organization's `coverPhoto`. Images only. Cached for a day.
+        Use only `coverPhoto` values from `/orgs` or `/org`; other attachment IDs may stop working.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: The org's `coverPhoto` attachment ID.
+          schema: { $ref: '#/components/schemas/Id' }
+      responses:
+        '200':
+          description: The image.
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        '404': { description: Not found or not an image. }
+        '502': { description: Corteza unreachable. }
+components:
+  parameters:
+    orgId:
+      name: orgId
+      in: query
+      required: true
+      description: Organization ID, e.g. `406019364987666433` (City of Toronto).
+      schema: { $ref: '#/components/schemas/Id' }
+    ledgerId:
+      name: ledgerId
+      in: query
+      required: true
+      description: Ledger entry ID (the `ledgerID` on a Sankey entry).
+      schema: { $ref: '#/components/schemas/Id' }
+  responses:
+    GatewayUnreachable:
+      description: The gateway couldn't be reached (after one retry).
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error: { type: string, example: gateway unreachable }
+    BadRequest:
+      description: Missing or invalid parameter.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/OkError' }
+    BadRequestPlain:
+      description: Missing or invalid parameter.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFoundPlain:
+      description: Not found.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Reauth:
+      description: A signed-in member's login has lapsed; sign in again. Anonymous callers don't get this.
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: '#/components/schemas/OkError'
+              - type: object
+                properties:
+                  reauth: { type: boolean, enum: [true] }
+    ServerError:
+      description: Corteza failed or couldn't be reached.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/OkError' }
+    ServerErrorPlain:
+      description: Corteza failed or couldn't be reached.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Id:
+      type: string
+      pattern: '^\d{1,20}$'
+      example: '406019364987666433'
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+    OkError:
+      type: object
+      properties:
+        ok: { type: boolean, enum: [false] }
+        error: { type: string }
+    OrgSummary:
+      type: object
+      properties:
+        orgId: { $ref: '#/components/schemas/Id' }
+        id: { $ref: '#/components/schemas/Id' }
+        name: { type: string }
+        type: { type: string }
+        subType: { type: string }
+        status: { type: string }
+        description: { type: string }
+        jurisdiction: { type: string }
+        city: { type: string }
+        province: { type: string }
+        state: { type: string }
+        country: { type: string }
+        category:
+          type: string
+          enum: [government, community]
+        region: { type: string, nullable: true, description: 'Province, state or territory.' }
+        countryCode: { type: string, nullable: true, example: CA }
+        coverPhoto: { type: string, nullable: true, description: 'Attachment ID of the logo; see /api/org-image/{id}.' }
+    OrgsResponse:
+      type: object
+      properties:
+        orgs:
+          type: array
+          items: { $ref: '#/components/schemas/OrgSummary' }
+    Org:
+      type: object
+      properties:
+        name: { type: string }
+        type: { type: string }
+        subType: { type: string }
+        status: { type: string }
+        jurisdiction: { type: string }
+        website: { type: string }
+        description: { type: string }
+        coverPhoto: { type: string, nullable: true }
+    SankeyNode:
+      type: object
+      properties:
+        name: { type: string }
+        categoryID: { type: string, description: 'Budget Category record ID (category nodes only).' }
+        amount: { type: number }
+        planned: { type: number }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/SankeyNode' }
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/SankeyNode' }
+        legalBasis: { type: string }
+        hasChain: { type: boolean }
+        ledgerID: { type: string }
+        transactionID: { type: string }
+        merchant: { type: string }
+        description: { type: string }
+        reference: { type: string }
+        date: { type: string }
+        side: { type: string }
+    Sankey:
+      type: object
+      properties:
+        org: { type: string }
+        year: { type: integer }
+        revenue: { type: number }
+        spending: { type: number }
+        revenue_data:
+          type: object
+          properties:
+            name: { type: string }
+            children:
+              type: array
+              items: { $ref: '#/components/schemas/SankeyNode' }
+        spending_data:
+          type: object
+          properties:
+            name: { type: string }
+            children:
+              type: array
+              items: { $ref: '#/components/schemas/SankeyNode' }
+    LedgerEntry:
+      type: object
+      properties:
+        ledgerId: { type: string }
+        amount: { oneOf: [{ type: number }, { type: string }], nullable: true }
+        date: { type: string, nullable: true }
+        type: { type: string, nullable: true }
+        merchant: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        referenceNumber: { type: string, nullable: true }
+        currency: { type: string, nullable: true }
+        budgetCategory:
+          type: object
+          nullable: true
+          properties:
+            name: { type: string, nullable: true }
+            number: { type: string, nullable: true }
+        transaction:
+          type: object
+          nullable: true
+          properties:
+            transactionNumber: { type: string, nullable: true }
+            from: { $ref: '#/components/schemas/TreasuryAccount' }
+            to: { $ref: '#/components/schemas/TreasuryAccount' }
+        hasDirectItem: { type: boolean }
+        hasDirectLegalBasis: { type: boolean }
+        hasDirectProject: { type: boolean }
+        error: { type: string }
+    TreasuryAccount:
+      type: object
+      nullable: true
+      properties:
+        accountNumber: { type: string, nullable: true }
+        nickname: { type: string, nullable: true }
+    Trace:
+      type: object
+      properties:
+        hasChain: { type: boolean }
+        legalBasis: { type: string }
+        transactionId: { type: string }
+        chain:
+          type: object
+          nullable: true
+          properties:
+            item:
+              type: object
+              properties:
+                id: { type: string }
+                number: { type: string }
+                subject: { type: string }
+            suggestion:
+              type: object
+              properties:
+                count: { type: integer }
+                previewSubject: { type: string }
+            vote:
+              type: object
+              properties:
+                outcome: { type: string }
+            project:
+              type: object
+              properties:
+                id: { type: string }
+                name: { type: string }
+                status: { type: string }
+            legalBasis:
+              type: object
+              properties:
+                id: { type: string }
+                name: { type: string }
+                type: { type: string }
+                number: { type: string }
+                status: { type: string }
+                link: { type: string }
+    Constitution:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        subTitle: { type: string }
+        type: { type: string }
+        number: { type: string }
+        status: { type: string }
+        enacted: { type: string }
+        category: { type: string }
+        description: { type: string }
+        link: { type: string }
+        authorizedItems:
+          type: array
+          items:
+            type: object
+            properties:
+              itemId: { type: string }
+              subject: { type: string }
+              itemNumber: { type: string }
+              date: { type: string }
+              status: { type: string }
+        error: { type: string }
+    ItemSummary:
+      type: object
+      properties:
+        itemId: { type: string }
+        itemNumber: { type: string, example: IM-17 }
+        subject: { type: string }
+        type: { type: string }
+        date: { type: string }
+        description: { type: string }
+        status: { type: string, nullable: true }
+    Item:
+      type: object
+      properties:
+        itemId: { type: string }
+        subject: { type: string }
+        itemNumber: { type: string }
+        status: { type: string }
+        type: { type: string }
+        organizationId: { type: string }
+        suggestionIds:
+          type: array
+          description: Every linked suggestion (up to 20).
+          items: { type: string }
+        date: { type: string }
+        plainSummary: { type: string, description: 'Description; Corteza rich-text HTML or plain text.' }
+        attachments:
+          type: array
+          description: Attachment IDs in upload order; picture N is served at /api/item-image/{itemId}/{N}.
+          items: { type: string }
+        link: { type: string }
+        suggestion:
+          type: object
+          nullable: true
+          description: The first linked suggestion; `count` is the total.
+          properties:
+            suggestionId: { type: string }
+            subject: { type: string }
+            count: { type: integer }
+        vote:
+          type: object
+          nullable: true
+          properties:
+            outcome: { type: string }
+            yes: { type: integer }
+            no: { type: integer }
+        authorizedConstitution:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string }
+            name: { type: string }
+        projects:
+          type: array
+          items:
+            type: object
+            properties:
+              projectId: { type: string }
+              name: { type: string }
+              phase: { type: string }
+              endDate: { type: string }
+              budget: { oneOf: [{ type: string }, { type: number }], nullable: true }
+        transactions:
+          type: array
+          items:
+            type: object
+            properties:
+              transactionId: { type: string }
+              description: { type: string }
+              amount: { oneOf: [{ type: number }, { type: string }], nullable: true }
+              date: { type: string }
+        meetingDiscussedIn:
+          type: array
+          items:
+            type: object
+            properties:
+              meetingId: { type: string }
+              committee: { type: string }
+              date: { type: string }
+              meetingNumber: { type: string }
+        error: { type: string }
+    ProjectTask:
+      type: object
+      description: A public task (To Do or In Progress only).
+      properties:
+        taskId: { type: string }
+        title: { type: string, nullable: true }
+        description: { type: string, nullable: true }
+        domain: { type: string, nullable: true }
+        status: { type: string, nullable: true }
+        assigneeId: { type: string, nullable: true }
+        reputationReward: { type: string, nullable: true }
+        currency: { type: string, nullable: true }
+        dueDate: { type: string, nullable: true }
+        isRealCurrency: { type: boolean }
+        claimed: { type: boolean }
+    ProjectSummary:
+      type: object
+      properties:
+        projectId: { type: string }
+        projectNumber: { type: string, nullable: true }
+        name: { type: string }
+        status: { type: string }
+        dueDate: { type: string }
+        createdAt: { type: string, nullable: true }
+        financialReward: { type: number, nullable: true }
+        description: { type: string, nullable: true }
+        domain: { type: string, nullable: true }
+        itemId: { type: string, nullable: true, description: 'The authorizing item.' }
+        itemNumber: { type: string, nullable: true }
+        itemSubject: { type: string, nullable: true }
+        tasks:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectTask' }
+        domains:
+          type: array
+          items: { type: string }
+        counts:
+          type: object
+          description: Covers every job on the project, so it can exceed the number of public tasks.
+          properties:
+            total: { type: integer }
+            done: { type: integer }
+            open: { type: integer }
+            unclaimed: { type: integer }
+    ProjectsResponse:
+      type: object
+      required: [projects]
+      properties:
+        projects:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectSummary' }
+        total: { type: integer }
+        totalAvailable: { oneOf: [{ type: integer }, { type: string }] }
+        openTasks: { type: integer }
+        domainCounts:
+          type: object
+          additionalProperties: { type: integer }
+    Project:
+      type: object
+      properties:
+        projectId: { type: string }
+        name: { type: string }
+        status: { type: string }
+        priority: { type: string }
+        dueDate: { type: string }
+        description: { type: string }
+        reputationReward: { type: number, nullable: true }
+        authorizingItem:
+          type: object
+          nullable: true
+          properties:
+            itemId: { type: string }
+            subject: { type: string }
+            itemNumber: { type: string }
+            date: { type: string }
+        ledgerEntries:
+          type: array
+          items:
+            type: object
+            properties:
+              ledgerId: { type: string }
+              amount: { type: number, nullable: true }
+              description: { type: string }
+              date: { type: string }
+        totalSpent: { type: number, nullable: true }
+        error: { type: string }
+    PeopleResponse:
+      type: object
+      required: [officials, members, counts]
+      properties:
+        orgId: { type: string }
+        departments:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string, nullable: true }
+              number: { type: string, nullable: true }
+              type: { type: string, nullable: true }
+              parentId: { type: string, nullable: true }
+        officials:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string, nullable: true }
+              position: { type: string, nullable: true }
+              positionId: { type: string, nullable: true }
+              personId: { type: string, nullable: true }
+              startDate: { type: string, nullable: true }
+              endDate: { type: string, nullable: true }
+              status:
+                type: string
+                enum: [recorded, role_not_recorded, holder_not_recorded]
+        members:
+          type: array
+          items:
+            type: object
+            properties:
+              name: { type: string, nullable: true }
+              userId: { type: string, nullable: true }
+              role: { type: string, nullable: true }
+              startDate: { type: string, nullable: true }
+        counts:
+          type: object
+          properties:
+            officials: { type: integer }
+            recorded: { type: integer }
+            gaps: { type: integer }
+            members: { type: integer }
+        nextCursor: { type: string, nullable: true }
+    Suggestion:
+      type: object
+      properties:
+        suggestionId: { type: string }
+        subject: { type: string, nullable: true }
+        text: { type: string, nullable: true, description: 'Plain text.' }
+        category: { type: string, nullable: true }
+        department: { type: string, nullable: true, description: 'Team name.' }
+        status: { type: string, nullable: true, description: 'New, Reviewed, Promoted or Dismissed.' }
+        ref: { type: string, nullable: true, example: SUG-01 }
+        sourceOrgId: { type: string, nullable: true, description: 'The org the suggestion is about, when filed under another org.' }
+        score: { type: integer, description: 'Upvotes minus downvotes.' }
+        myVote: { type: string, nullable: true, enum: [up, down, null] }
+        anonymous: { type: boolean }
+        author: { type: string, nullable: true, description: 'Member handle, anon_xxxxxx or member_xxxx.' }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time, nullable: true }
+    Activity:
+      type: object
+      required: [meetings, events]
+      properties:
+        meetings:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              title: { type: string }
+              start: { type: string, format: date-time }
+              end: { type: string, format: date-time, nullable: true }
+              location: { type: string, nullable: true }
+              agreed: { type: integer }
+              actions: { type: integer }
+              actionsDone: { type: integer }
+              href: { type: string }
+              agenda:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id: { type: string }
+                    suggestionId: { type: string, nullable: true }
+                    order: { type: integer, nullable: true }
+                    title: { type: string }
+                    status:
+                      type: string
+                      nullable: true
+                      description: Agreed, Not agreed, Needs more work, Parked, Noted or Withdrawn.
+                    notes: { type: string, nullable: true }
+        events:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              kind:
+                type: string
+                enum: [decision, meeting, work, suggestion]
+              when: { type: string, format: date-time }
+              text: { type: string }
+        decisionsMade: { type: integer }
