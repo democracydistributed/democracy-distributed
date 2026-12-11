@@ -6,6 +6,7 @@ Every tracked organization gets a public page with its finances drawn as an inte
 
 - Live: [democracydistributed.com](https://democracydistributed.com/) 
 - Docs: [democracy-distributed.gitbook.io](https://democracy-distributed.gitbook.io/democracy-distributed-docs)
+- Public read API: [`public/openapi.yaml`](public/openapi.yaml) (OpenAPI 3, served at [democracydistributed.com/openapi.yaml](https://democracydistributed.com/openapi.yaml)). It's the source of truth for the API docs, so update it when a read route changes.
 
 ## How it works
 
