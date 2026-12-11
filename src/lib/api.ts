@@ -66,6 +66,15 @@ export async function fetchItem(itemId: string): Promise<ItemRecordData> {
   return data;
 }
 
+/** An item record plus its description formatted as the proposal page shows it, for the proposal side panel. */
+export async function fetchItemPanel(itemId: string): Promise<{ record: ItemRecordData; descriptionHtml: string }> {
+  const res = await gatewayFetch(`/api/item-panel/${encodeURIComponent(itemId)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
+  const data = await res.json();
+  if (!data || !data.record) throw new Error(data?.error || 'Item not found');
+  return { record: data.record, descriptionHtml: typeof data.descriptionHtml === 'string' ? data.descriptionHtml : '' };
+}
+
 export async function fetchProject(projectId: string): Promise<ProjectRecordData> {
   const res = await gatewayFetch(`${PROJECT_ENDPOINT}?projectId=${encodeURIComponent(projectId)}`);
   if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);

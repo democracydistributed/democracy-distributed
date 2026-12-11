@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchItem } from '@/lib/api';
+import { fetchItemPanel } from '@/lib/api';
 import { clampWords, fmtItemDate, htmlToText } from '@/lib/text';
 import type { Item, ItemRecordData } from '@/lib/types';
+import ProposalDescription from './ProposalDescription';
 import TraceBubble from './TraceBubble';
 
 /** Short, friendly label for a proposal's status: Pending/Upcoming reads as "Open". */
@@ -14,7 +15,7 @@ export const itemStatusLabel = (status: string) => (status.trim().toLowerCase() 
 /** Longest text a trace bubble shows before it is cut; the full text is in its tooltip. */
 const BUBBLE_MAX = 28;
 
-type Detail = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: ItemRecordData };
+type Detail = { state: 'loading' } | { state: 'error' } | { state: 'ok'; data: ItemRecordData; html: string };
 
 /**
  * The trace row, laid out like the project panel's: "Traces from" on the left (the suggestions
@@ -177,9 +178,10 @@ export default function ProposalPanel({
   const closeRef = useRef<HTMLButtonElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
 
-  // The list doesn't carry the trace links, so the record is fetched when a proposal is shown.
-  // Fetched records are kept, so stepping back and forth doesn't load them again.
-  const cache = useRef(new Map<string, ItemRecordData>());
+  // The list doesn't carry the trace links or the formatted description, so the record is
+  // fetched when a proposal is shown. Fetched records are kept, so stepping back and forth
+  // doesn't load them again.
+  const cache = useRef(new Map<string, { record: ItemRecordData; html: string }>());
   const [detail, setDetail] = useState<Detail>({ state: 'loading' });
   useEffect(() => {
     if (!itemId) {
@@ -188,15 +190,15 @@ export default function ProposalPanel({
     }
     const hit = cache.current.get(itemId);
     if (hit) {
-      setDetail({ state: 'ok', data: hit });
+      setDetail({ state: 'ok', data: hit.record, html: hit.html });
       return;
     }
     let live = true;
     setDetail({ state: 'loading' });
-    fetchItem(itemId)
-      .then((data) => {
-        cache.current.set(itemId, data);
-        if (live) setDetail({ state: 'ok', data });
+    fetchItemPanel(itemId)
+      .then(({ record, descriptionHtml }) => {
+        cache.current.set(itemId, { record, html: descriptionHtml });
+        if (live) setDetail({ state: 'ok', data: record, html: descriptionHtml });
       })
       .catch(() => {
         if (live) setDetail({ state: 'error' });
@@ -265,15 +267,17 @@ export default function ProposalPanel({
   const title = it.subject || '(Untitled)';
   const fullHref = itemId ? `/item/${encodeURIComponent(itemId)}` : null;
   const dateStr = fmtItemDate(it.date);
-  // The list's description, else the record's once it has loaded. Picture markers ("[image 2]")
-  // are dropped here; the pictures themselves are on the full page.
-  const rawDesc = it.description || (detail.state === 'ok' ? detail.data.plainSummary : '') || '';
-  const paras = htmlToText(rawDesc)
-    .replace(/\[image\s+\d{1,2}\]/gi, '')
-    .split('\n')
-    .map((x) => x.trim())
-    .filter(Boolean);
-  const pictures = detail.state === 'ok' ? detail.data.attachments?.length ?? 0 : 0;
+  // The description is formatted exactly as on the proposal page (headings, lists, links,
+  // pictures). Until that loads, or if it can't, the list's plain text stands in, with
+  // picture markers ("[image 2]") left out.
+  const richHtml = detail.state === 'ok' ? detail.html : '';
+  const paras = richHtml
+    ? []
+    : htmlToText(it.description || '')
+        .replace(/\[image\s+\d{1,2}\]/gi, '')
+        .split('\n')
+        .map((x) => x.trim())
+        .filter(Boolean);
 
   // Portal to <body>: an ancestor with a transform would otherwise anchor position:fixed to itself.
   // The org accent lives on an ancestor ([data-org-type]), so carry it across to the portal.
@@ -337,7 +341,11 @@ export default function ProposalPanel({
           <div className="pj-lbl" style={{ marginBottom: 10 }}>
             Description
           </div>
-          {paras.length ? (
+          {richHtml ? (
+            <div className="pj-rich">
+              <ProposalDescription html={richHtml} />
+            </div>
+          ) : paras.length ? (
             paras.map((x, i) => (
               <p className="pj-para" key={i}>
                 {x}
@@ -346,15 +354,6 @@ export default function ProposalPanel({
           ) : (
             <p className="pj-para pj-empty">{detail.state === 'loading' ? 'Loading…' : 'No description yet.'}</p>
           )}
-          {pictures > 0 && fullHref ? (
-            <p className="pj-para pj-empty">
-              {pictures === 1 ? 'There is 1 picture' : `There are ${pictures} pictures`} on the{' '}
-              <a href={fullHref} target="_blank" rel="noopener noreferrer">
-                full page
-              </a>
-              .
-            </p>
-          ) : null}
 
           <ProposalTraceRow detail={detail} orgId={orgId} name={title} isCommunity={isCommunity} />
         </div>
