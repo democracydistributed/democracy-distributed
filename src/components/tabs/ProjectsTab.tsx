@@ -225,11 +225,14 @@ function ProjectPanel({
   index,
   onClose,
   onStep,
+  isCommunity,
 }: {
   list: PreparedProject[];
   index: number;
   onClose: () => void;
   onStep: (d: number) => void;
+  /** Community-layout org (POD group or DD Government). Only these show who created a project. */
+  isCommunity: boolean;
 }) {
   const [closing, setClosing] = useState(false);
   const requestClose = useCallback(() => {
@@ -356,7 +359,7 @@ function ProjectPanel({
             {p.name || '(Untitled)'}
           </h3>
           <PanelMetaRow
-            person={p.author ? { name: p.author } : null}
+            person={isCommunity && p.author ? { name: p.author } : null}
             date={added}
             status={p.status}
             statusClass={p.status ? statusClass(p.status) : undefined}
@@ -487,7 +490,7 @@ function ProjectPanel({
   );
 }
 
-export default function ProjectsTab({ orgId, fmt }: { orgId: string; fmt: Formatter }) {
+export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId: string; fmt: Formatter; isCommunity?: boolean }) {
   const [data, setData] = useState<ProjectsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE);
@@ -789,6 +792,7 @@ export default function ProjectsTab({ orgId, fmt }: { orgId: string; fmt: Format
           index={openIdx}
           onClose={closePanel}
           onStep={(d) => setOpenIdx((i) => (i === null ? i : i + d))}
+          isCommunity={isCommunity}
         />
       ) : null}
     </>

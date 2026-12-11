@@ -238,9 +238,14 @@ export default function ProposalPanel({
   useEffect(() => {
     if (!itemId) return;
     let live = true;
+    // What the panel is drawing right now. Taken before the fetch starts, not when it returns:
+    // another fetch for the same proposal (React Strict Mode runs this effect twice in dev, and
+    // flicking next/previous can too) may have filled panelCache in the meantime, and comparing
+    // against that would call the result "unchanged" and skip the redraw, leaving the skeleton up.
+    const onScreen = panelCache.get(itemId);
     fetchItemPanel(itemId)
       .then(({ record, descriptionHtml }) => {
-        const prev = panelCache.get(itemId);
+        const prev = onScreen;
         const same =
           !!prev && prev.html === descriptionHtml && JSON.stringify(prev.record) === JSON.stringify(record);
         remember(itemId, same && prev ? prev : { record, html: descriptionHtml });
@@ -378,9 +383,11 @@ export default function ProposalPanel({
           <h3 className="pj-panel-title" style={{ marginBottom: 12 }}>
             {title}
           </h3>
-          {/* The person shows once the panel's own fetch has resolved who created the proposal. */}
+          {/* The person shows once the panel's own fetch has resolved who created the proposal. Only
+              on community-layout orgs (POD groups and DD Government): a tracked government org's
+              records come from imports, so there is no person to credit. */}
           <PanelMetaRow
-            person={detail.state === 'ok' && detail.data.author ? { name: detail.data.author } : null}
+            person={isCommunity && detail.state === 'ok' && detail.data.author ? { name: detail.data.author } : null}
             date={dateStr}
             status={it.status ? itemStatusLabel(it.status) : null}
             statusClass={it.status ? itemStatusClass(it.status) : undefined}
