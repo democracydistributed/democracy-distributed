@@ -755,9 +755,17 @@ span.tw-item.front { cursor:default; }
 
 /* Comments on a suggestion (components/Comments.tsx). The vote bar sits above them, inside the
    panel's scrolling body, so it loses the fixed footer's padding and background. */
-.pj-panel-body .pj-panel-foot.sugg-panel-foot { margin-top:20px; padding:10px 0 12px; background:none; flex-wrap:wrap; }
+.pj-panel-body .pj-panel-foot.sugg-panel-foot { margin-top:20px; padding:10px 0 12px; background:none; flex-wrap:nowrap; gap:8px; }
+.pj-panel-body .sugg-foot-actions { margin-left:auto; gap:8px; }
 .pj-panel-body .sugg-foot-pop { right:0; }
-.cmt-bar-count { font-size:13px; color:var(--tm); margin-right:auto; }
+.cmt-bar-count { display:inline-flex; align-items:center; gap:5px; font-family:'DM Mono',monospace; font-size:13px; color:var(--tm); }
+/* Very narrow phones: tighten the row so it still fits on one line. */
+@media (max-width:359px) {
+  .pj-panel-body .pj-panel-foot.sugg-panel-foot, .pj-panel-body .sugg-foot-actions { gap:4px; }
+  .pj-panel-body .vote-col.horizontal { gap:0; }
+  .pj-panel-body .vote-btn { width:28px; }
+  .pj-panel-body .sugg-agenda-btn { padding:0 8px; letter-spacing:0; }
+}
 .cmt-card-count { letter-spacing:.08em; text-transform:uppercase; color:var(--amber-text, var(--amber)); }
 .cmt { display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--border); padding-top:14px; font-size:14px; line-height:1.5; }
 .cmt-top { display:flex; justify-content:space-between; align-items:center; gap:12px; }

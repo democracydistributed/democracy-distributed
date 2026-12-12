@@ -111,6 +111,7 @@ export default function SuggestionPanel({
     if (touchFirst && typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(data))) {
       try {
         await navigator.share(data);
+        setFoot('none');
         return;
       } catch (e) {
         // Closing the sheet is not an error; any other failure falls through to copying.
@@ -309,10 +310,20 @@ export default function SuggestionPanel({
           {s.suggestionId ? (
             <div className="pj-panel-foot sugg-panel-foot">
               <VoteControl horizontal score={s.score ?? 0} myVote={s.myVote} busy={votingIds.has(s.suggestionId)} onVote={(dir) => onVote(s, dir)} />
-              {s.commentCount != null ? <span className="cmt-bar-count">{s.commentCount === 1 ? '1 comment' : `${s.commentCount} comments`}</span> : null}
+              {s.commentCount != null ? (
+                <span className="cmt-bar-count" role="img" aria-label={s.commentCount === 1 ? '1 comment' : `${s.commentCount} comments`}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.4 8.4 0 1 1 21 11.5z" />
+                  </svg>
+                  {s.commentCount}
+                </span>
+              ) : null}
               <div className="sugg-foot-actions">
                 {foot === 'menu' ? (
                   <div className="sugg-foot-pop sugg-foot-menu" role="menu" aria-label="More actions">
+                    <button type="button" role="menuitem" onClick={() => shareLink(s.suggestionId!, title)} aria-live="polite">
+                      {shareState === 'copied' ? 'Link copied ✓' : shareState === 'failed' ? 'Copy failed' : 'Share'}
+                    </button>
                     <button type="button" role="menuitem" onClick={() => openBlocked('Turning this into a proposal', 'This feature is coming soon.')}>
                       Turn into proposal
                     </button>
@@ -349,19 +360,6 @@ export default function SuggestionPanel({
                   onClick={() => openBlocked('Adding to the agenda', 'Putting suggestions on a meeting agenda is coming soon. Nothing was saved.')}
                 >
                   Add to agenda →
-                </button>
-                <button type="button" className="sugg-circle-btn sugg-share" aria-label="Share this suggestion" onClick={() => shareLink(s.suggestionId!, title)} aria-live="polite" title={shareState === 'copied' ? 'Link copied' : shareState === 'failed' ? 'Copy failed' : 'Share'}>
-                  {shareState === 'idle' ? (
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
-                      <path d="M16 6l-4-4-4 4" />
-                      <path d="M12 2v13" />
-                    </svg>
-                  ) : shareState === 'copied' ? (
-                    '✓'
-                  ) : (
-                    '!'
-                  )}
                 </button>
                 <button type="button" className="sugg-circle-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded={foot === 'menu'} onClick={() => setFoot(foot === 'menu' ? 'none' : 'menu')}>
                   ⋯
