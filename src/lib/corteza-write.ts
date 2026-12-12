@@ -71,6 +71,14 @@ async function mintAnonymousToken(): Promise<string> {
   return anonToken.value;
 }
 
+/** The Corteza user ID of the anonymous service account: who "created" every anonymous submission. */
+export async function getAnonymousUserId(): Promise<string> {
+  const token = await getAnonymousToken();
+  const id = userIdFor(token);
+  if (!id) throw new Error('Could not read the anonymous account’s user ID');
+  return id;
+}
+
 // ---- Identity resolution ----
 
 /** Returns the member's own Corteza token if they're logged in, otherwise the
@@ -269,6 +277,31 @@ export interface FoundRecord {
   createdBy: string;
   createdAt: string | null;
   updatedAt: string | null;
+  /** Corteza's own answer on whether this identity may change the record. */
+  canUpdate: boolean;
+  canDelete: boolean;
+}
+
+interface RawRecord {
+  recordID: string;
+  createdBy: string;
+  createdAt?: string;
+  updatedAt?: string;
+  values?: RecordValue[];
+  canUpdateRecord?: boolean;
+  canDeleteRecord?: boolean;
+}
+
+function toFoundRecord(r: RawRecord): FoundRecord {
+  return {
+    recordID: r.recordID,
+    values: Object.fromEntries((r.values ?? []).map((v) => [v.name, v.value])),
+    createdBy: r.createdBy,
+    createdAt: r.createdAt ?? null,
+    updatedAt: r.updatedAt ?? null,
+    canUpdate: !!r.canUpdateRecord,
+    canDelete: !!r.canDeleteRecord,
+  };
 }
 
 // Reads are safe to repeat, so one hiccup (a slow or briefly overloaded Corteza server, a dropped
@@ -323,14 +356,50 @@ export async function findRecords(
   const params: Record<string, string> = { query, limit: String(opts.limit ?? 200) };
   if (opts.sort) params.sort = opts.sort;
   const resp = await searchRaw(identity, moduleId, params);
-  const set: { recordID: string; createdBy: string; createdAt?: string; updatedAt?: string; values?: { name: string; value: string }[] }[] = resp.set ?? [];
-  return set.map((r) => ({
-    recordID: r.recordID,
-    values: Object.fromEntries((r.values ?? []).map((v) => [v.name, v.value])),
-    createdBy: r.createdBy,
-    createdAt: r.createdAt ?? null,
-    updatedAt: r.updatedAt ?? null,
-  }));
+  return ((resp.set ?? []) as RawRecord[]).map(toFoundRecord);
+}
+
+/** Every record matching a query, following Corteza's page cursor so a long list is never
+ *  silently cut off. Only use it where the number of matches is naturally small. */
+export async function findAllRecords(identity: WriteIdentity, moduleId: string, query: string, sort?: string): Promise<FoundRecord[]> {
+  const all: FoundRecord[] = [];
+  let pageCursor: string | undefined;
+  do {
+    const params: Record<string, string> = { query, limit: '200' };
+    // A cursor already carries the sort order; Corteza refuses the two together.
+    if (pageCursor) params.pageCursor = pageCursor;
+    else if (sort) params.sort = sort;
+    const resp = await searchRaw(identity, moduleId, params);
+    all.push(...((resp.set ?? []) as RawRecord[]).map(toFoundRecord));
+    pageCursor = resp.filter?.nextPage || undefined;
+  } while (pageCursor);
+  return all;
+}
+
+/** One record with its owner and permissions, or null if it doesn't exist or this identity can't read it. */
+export async function readFullRecord(identity: WriteIdentity, moduleId: string, recordId: string): Promise<FoundRecord | null> {
+  if (!/^\d{1,20}$/.test(recordId)) return null;
+  const res = await fetch(recordUrl(moduleId, recordId), {
+    headers: { authorization: `Bearer ${identity.token}` },
+    cache: 'no-store',
+  });
+  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('read');
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  if (!data?.response?.recordID || data?.error) return null;
+  return toFoundRecord(data.response as RawRecord);
+}
+
+/** Deletes a record (Corteza keeps it as soft-deleted). Throws with Corteza's own message on failure. */
+export async function deleteRecord(identity: WriteIdentity, moduleId: string, recordId: string): Promise<void> {
+  const res = await fetch(recordUrl(moduleId, recordId), {
+    method: 'DELETE',
+    headers: { authorization: `Bearer ${identity.token}` },
+    cache: 'no-store',
+  });
+  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('delete');
+  const data = await res.json().catch(() => null);
+  if (!res.ok || data?.error) throw new Error(describeError(data?.error, `Record delete failed (HTTP ${res.status})`));
 }
 
 /** How many records match, without fetching them. */

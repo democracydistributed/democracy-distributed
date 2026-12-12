@@ -1,0 +1,294 @@
+'use client';
+
+import Link from 'next/link';
+import { signIn } from 'next-auth/react';
+import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { deleteComment, editComment, fetchComments, postComment } from '@/lib/api';
+import { fmtRelativeTime } from '@/lib/text';
+import type { Comment, CommentsResponse } from '@/lib/types';
+import { profileHref } from './PanelMetaRow';
+
+/** How many of the newest comments show before the older ones are folded away. */
+const SHOWN = 2;
+const MAX_LENGTH = 5000;
+
+const plural = (n: number) => `${n} comment${n === 1 ? '' : 's'}`;
+
+/** The comment block for one suggestion. Give it a `key` of the suggestion's ID, so a draft
+ *  or an open menu never carries over to another one. */
+export default function Comments({ suggestionId, onCount }: { suggestionId: string; onCount: (n: number) => void }) {
+  const [data, setData] = useState<CommentsResponse | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const [draft, setDraft] = useState('');
+  // At most one comment at a time has its menu, edit box or delete question open.
+  const [active, setActive] = useState<{ id: string; mode: 'menu' | 'edit' | 'delete' } | null>(null);
+  const [editText, setEditText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    const d = await fetchComments(suggestionId);
+    setData(d);
+    setLoadError(null);
+    onCount(d.comments.length);
+    // onCount is left out on purpose: it changes on every render of the list behind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggestionId]);
+
+  useEffect(() => {
+    load().catch((e: Error) => setLoadError(e.message || 'Could not load the comments.'));
+  }, [load]);
+
+  /** Runs one save, then reloads the list. Returns true if the save worked. */
+  async function save(action: () => Promise<void>, done: string): Promise<boolean> {
+    if (busy) return false;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await action();
+    } catch (e) {
+      setError((e as Error).message || 'Something went wrong, please try again.');
+      setBusy(false);
+      return false;
+    }
+    // The save worked, so a failed reload must not read as a failed save.
+    await load().catch(() => setLoadError('Saved, but the list could not be refreshed. Close and reopen to see it.'));
+    setNotice(done);
+    setBusy(false);
+    return true;
+  }
+
+  const viewerName = data?.viewer.name ?? null;
+
+  async function post() {
+    const text = draft.trim();
+    if (!text) return;
+    if (await save(() => postComment(suggestionId, text, !!viewerName), viewerName ? 'Comment posted.' : 'Posted as Anonymous.')) {
+      setDraft('');
+      setComposing(false);
+    }
+  }
+
+  async function saveEdit(c: Comment) {
+    const text = editText.trim();
+    if (!text) return;
+    if (text === c.text) return setActive(null);
+    if (await save(() => editComment(c.id, text), 'Comment updated.')) setActive(null);
+  }
+
+  async function remove(c: Comment) {
+    if (await save(() => deleteComment(c.id), 'Comment deleted.')) setActive(null);
+  }
+
+  // Escape closes the box being typed in, not the whole panel.
+  const escape = (close: () => void) => (e: KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+    }
+  };
+
+  if (!data) {
+    return (
+      <section className="cmt" aria-label="Comments">
+        <h4 className="cmt-head">Comments</h4>
+        {loadError ? <p className="cmt-error">{loadError}</p> : <p className="cmt-muted">Loading comments…</p>}
+      </section>
+    );
+  }
+
+  const all = data.comments;
+  const hidden = expanded ? 0 : Math.max(0, all.length - SHOWN);
+  const initial = (c: { author: string; anonymous: boolean }) => (c.anonymous ? '?' : c.author[0].toUpperCase());
+
+  return (
+    <section className="cmt" aria-label="Comments">
+      <div className="cmt-top">
+        <h4 className="cmt-head">{all.length ? plural(all.length) : 'Comments'}</h4>
+        {all.length > 1 ? <span className="cmt-muted">Oldest first</span> : null}
+      </div>
+
+      {loadError ? <p className="cmt-error">{loadError}</p> : null}
+      {all.length === 0 ? <p className="cmt-muted">No comments yet. Start the conversation about this suggestion.</p> : null}
+      {hidden > 0 ? (
+        <button type="button" className="cmt-earlier" onClick={() => setExpanded(true)}>
+          View {hidden === 1 ? '1 earlier comment' : `${hidden} earlier comments`}
+        </button>
+      ) : null}
+
+      {all.slice(hidden).map((c) => {
+        const mode = active?.id === c.id ? active.mode : null;
+        // Same rule as the suggestion's author: anonymous and member_xxxx names have no page.
+        const href = profileHref(c.author, c.anonymous);
+        return (
+          <div className="cmt-row" key={c.id}>
+            <div className="cmt-avatar" aria-hidden="true">
+              {initial(c)}
+            </div>
+            <div className="cmt-main">
+              {mode === 'edit' ? (
+                <div className="cmt-editor" onKeyDown={escape(() => setActive(null))}>
+                  <textarea className="cmt-input" aria-label="Edit comment" autoFocus maxLength={MAX_LENGTH} value={editText} onChange={(e) => setEditText(e.target.value)} />
+                  <div className="cmt-links">
+                    <button type="button" className="cmt-link accent" disabled={busy || !editText.trim()} onClick={() => saveEdit(c)}>
+                      {busy ? 'Saving…' : 'Save'}
+                    </button>
+                    <button type="button" className="cmt-link" onClick={() => setActive(null)}>
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="cmt-line">
+                  <div className="cmt-bubble">
+                    <div className="cmt-name">
+                      {href ? (
+                        <Link href={href} title={`See ${c.author}'s profile`}>
+                          {c.author}
+                        </Link>
+                      ) : (
+                        c.author
+                      )}
+                      {c.mine ? ' (you)' : null}
+                    </div>
+                    <p className="cmt-text">{c.text}</p>
+                  </div>
+                  {c.canEdit || c.canDelete ? (
+                    <button
+                      type="button"
+                      className="cmt-more"
+                      aria-label="More for this comment"
+                      aria-expanded={mode === 'menu'}
+                      onClick={() => {
+                        setError(null);
+                        setActive(mode === 'menu' ? null : { id: c.id, mode: 'menu' });
+                      }}
+                    >
+                      ⋯
+                    </button>
+                  ) : null}
+                </div>
+              )}
+
+              {mode === 'menu' ? (
+                <div className="cmt-menu">
+                  {c.canEdit ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditText(c.text);
+                        setActive({ id: c.id, mode: 'edit' });
+                      }}
+                    >
+                      Edit
+                    </button>
+                  ) : null}
+                  {c.canDelete ? (
+                    <button type="button" className="danger" onClick={() => setActive({ id: c.id, mode: 'delete' })}>
+                      Delete
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {mode === 'delete' ? (
+                <div className="cmt-confirm" role="alert">
+                  <span>{c.mine ? 'Delete your comment?' : c.anonymous ? 'Delete this anonymous comment?' : `Delete ${c.author}’s comment?`}</span>
+                  <button type="button" className="cmt-link danger" disabled={busy} onClick={() => remove(c)}>
+                    {busy ? 'Deleting…' : 'Delete'}
+                  </button>
+                  <button type="button" className="cmt-link" onClick={() => setActive(null)}>
+                    Keep
+                  </button>
+                </div>
+              ) : mode !== 'edit' ? (
+                <div className="cmt-time">
+                  {c.createdAt ? <span>{fmtRelativeTime(c.createdAt)}</span> : null}
+                  {c.edited ? <span>Edited</span> : null}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        );
+      })}
+
+      <div className="cmt-row">
+        <div className="cmt-avatar new" aria-hidden="true">
+          {viewerName ? viewerName[0].toUpperCase() : '?'}
+        </div>
+        <div className="cmt-main">
+          {!composing ? (
+            <button
+              type="button"
+              className="cmt-closed"
+              onClick={() => {
+                setComposing(true);
+                setActive(null);
+                setNotice(null);
+                setError(null);
+              }}
+            >
+              {draft.trim() || (all.length ? 'Write a comment…' : 'Be the first to comment…')}
+            </button>
+          ) : (
+            <div className="cmt-editor" onKeyDown={escape(() => setComposing(false))}>
+              <textarea
+                className="cmt-input"
+                aria-label="Write a comment"
+                autoFocus
+                maxLength={MAX_LENGTH}
+                placeholder="Write a comment…"
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+              />
+              <div className="cmt-compose-foot">
+                <span className="cmt-muted">
+                  {viewerName ? (
+                    `Posting as ${viewerName}`
+                  ) : (
+                    <>
+                      Posting as Anonymous. You can’t edit or delete it later.{' '}
+                      <button type="button" className="cmt-link accent inline" onClick={() => signIn('corteza', { callbackUrl: window.location.href })}>
+                        Sign in
+                      </button>
+                    </>
+                  )}
+                </span>
+                <span className="cmt-compose-btns">
+                  <button
+                    type="button"
+                    className="cmt-link"
+                    onClick={() => {
+                      setComposing(false);
+                      setDraft('');
+                      setError(null);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button type="button" className="cmt-post" disabled={busy || !draft.trim()} onClick={post}>
+                    {busy ? 'Posting…' : 'Post'}
+                  </button>
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {error ? (
+        <p className="cmt-error" role="alert">
+          {error}
+        </p>
+      ) : notice ? (
+        <p className="cmt-notice" role="status">
+          {notice}
+        </p>
+      ) : null}
+    </section>
+  );
+}

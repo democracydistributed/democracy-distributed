@@ -5,6 +5,7 @@ import { getAnonId, peekAnonId } from '@/lib/anon-id';
 import { createVote, findMyVotes, SUGGESTION_MODULE_ID } from '@/lib/votes-server';
 import { guessTeamName } from '@/lib/suggestion-team';
 import { loadDepartments } from '@/lib/suggestion-departments';
+import { countComments } from '@/lib/comments-server';
 
 // The one write path for new Suggestions, logged in or not
 // (Documentation/feedback-write-path-spec_v4.md). Replaces the old public
@@ -167,6 +168,13 @@ export async function GET(req: NextRequest) {
       for (const d of await loadDepartments(identity, orgId)) deptNames.set(d.id, d.name);
     }
 
+    // Like the vote arrows, the counts are a nicety: if they fail, the list still loads without them.
+    const commentCounts = await countComments(identity, records.map((r) => r.recordID)).catch((e) => {
+      if (e instanceof ReauthRequired) throw e;
+      console.error('[api/suggestions] could not count comments, showing the list without them:', e);
+      return null;
+    });
+
     const suggestions = await Promise.all(
       records.map(async (r) => ({
         suggestionId: r.recordID,
@@ -179,6 +187,7 @@ export async function GET(req: NextRequest) {
         sourceOrgId: /^\d{1,20}$/.test(r.values.Source_Organization ?? '') ? r.values.Source_Organization : null,
         score: Number(r.values.Score) || 0,
         myVote: myVotes.get(r.recordID) ?? null,
+        commentCount: commentCounts ? (commentCounts.get(r.recordID) ?? 0) : null,
         anonymous: !!r.values.Anon_Fingerprint,
         author: await labelFor(r),
         createdAt: r.createdAt,

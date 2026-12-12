@@ -293,6 +293,7 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
                   ) : null}
                   {s.createdAt ? <span>{fmtRelativeTime(s.createdAt)}</span> : null}
                   {s.ref ? <span>{s.ref}</span> : null}
+                  {s.commentCount != null ? <span className="cmt-card-count">{s.commentCount === 1 ? '1 comment' : `${s.commentCount} comments`}</span> : null}
                 </div>
               </div>
             </div>
@@ -309,6 +310,7 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
           onClose={() => setOpenKey(null)}
           onVote={castVote}
           onTeamSet={(sugg, dept) => sugg.suggestionId && patch(sugg.suggestionId, { department: dept })}
+          onCommentCount={(sugg, n) => sugg.suggestionId && patch(sugg.suggestionId, { commentCount: n })}
           votingIds={voting}
           onStep={(d) => {
             const n = list[openIndex + d];
