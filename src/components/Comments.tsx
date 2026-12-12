@@ -1,10 +1,12 @@
 'use client';
 
+import Link from 'next/link';
 import { signIn } from 'next-auth/react';
 import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
 import { deleteComment, editComment, fetchComments, postComment } from '@/lib/api';
 import { fmtRelativeTime } from '@/lib/text';
 import type { Comment, CommentsResponse } from '@/lib/types';
+import { profileHref } from './PanelMetaRow';
 
 /** How many of the newest comments show before the older ones are folded away. */
 const SHOWN = 2;
@@ -120,7 +122,8 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
 
       {all.slice(hidden).map((c) => {
         const mode = active?.id === c.id ? active.mode : null;
-        const name = c.mine ? `${c.author} (you)` : c.author;
+        // Same rule as the suggestion's author: anonymous and member_xxxx names have no page.
+        const href = profileHref(c.author, c.anonymous);
         return (
           <div className="cmt-row" key={c.id}>
             <div className="cmt-avatar" aria-hidden="true">
@@ -142,7 +145,16 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
               ) : (
                 <div className="cmt-line">
                   <div className="cmt-bubble">
-                    <div className="cmt-name">{name}</div>
+                    <div className="cmt-name">
+                      {href ? (
+                        <Link href={href} title={`See ${c.author}'s profile`}>
+                          {c.author}
+                        </Link>
+                      ) : (
+                        c.author
+                      )}
+                      {c.mine ? ' (you)' : null}
+                    </div>
                     <p className="cmt-text">{c.text}</p>
                   </div>
                   {c.canEdit || c.canDelete ? (
