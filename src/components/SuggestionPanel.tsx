@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { fetchTeams, setSuggestionTeam } from '@/lib/api';
 import { fmtProjectDate, SHOW_SUGGESTION_STATUS, suggestionHeadline } from '@/lib/text';
 import type { Suggestion } from '@/lib/types';
+import Comments from './Comments';
 import PanelMetaRow, { PanelTag } from './PanelMetaRow';
 import VoteControl from './VoteControl';
 
@@ -39,6 +40,7 @@ export default function SuggestionPanel({
   onStep,
   onVote,
   onTeamSet,
+  onCommentCount,
   votingIds,
 }: {
   /** The org page this tab is on; the share link points back to it. */
@@ -50,6 +52,8 @@ export default function SuggestionPanel({
   onVote: (s: Suggestion, dir: 'up' | 'down') => void;
   /** Called once a team has been saved, so the list and filter pills update too. */
   onTeamSet: (s: Suggestion, team: string) => void;
+  /** Called with the number of comments once they load or change. */
+  onCommentCount: (s: Suggestion, count: number) => void;
   /** Suggestions with a vote still being saved. */
   votingIds: Set<string>;
 }) {
@@ -107,6 +111,7 @@ export default function SuggestionPanel({
     if (touchFirst && typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare(data))) {
       try {
         await navigator.share(data);
+        setFoot('none');
         return;
       } catch (e) {
         // Closing the sheet is not an error; any other failure falls through to copying.
@@ -151,6 +156,8 @@ export default function SuggestionPanel({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Arrows and Escape belong to the comment box while typing in it.
+      if (e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
         if (foot !== 'none') setFoot('none');
         else requestClose();
@@ -299,70 +306,75 @@ export default function SuggestionPanel({
               ))}
             </ol>
           ) : null}
-        </div>
 
-        {s.suggestionId ? (
-          <div className="pj-panel-foot sugg-panel-foot">
-            <VoteControl horizontal score={s.score ?? 0} myVote={s.myVote} busy={votingIds.has(s.suggestionId)} onVote={(dir) => onVote(s, dir)} />
-            <div className="sugg-foot-actions">
-              {foot === 'menu' ? (
-                <div className="sugg-foot-pop sugg-foot-menu" role="menu" aria-label="More actions">
-                  <button type="button" role="menuitem" onClick={() => openBlocked('Turning this into a proposal', 'This feature is coming soon.')}>
-                    Turn into proposal
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => openBlocked('Turning this into a project', 'This feature is coming soon.')}>
-                    Turn into project
-                  </button>
-                  <button type="button" role="menuitem" onClick={() => openBlocked('Declining with a reason', 'This feature is coming soon.')}>
-                    Decline with a reason
-                  </button>
-                  <a
-                    role="menuitem"
-                    className="sugg-foot-menu-muted"
-                    href={`${CORTEZA_SUGGESTION_RECORD_URL}/${encodeURIComponent(s.suggestionId)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => setFoot('none')}
-                  >
-                    View record ↗
-                  </a>
-                </div>
-              ) : null}
-              {foot === 'blocked' ? (
-                <div className="sugg-foot-pop sugg-foot-blocked" role="dialog" aria-label="Not available yet">
-                  <strong>{blockedTitle}</strong>
-                  <p>{blockedBody}</p>
-                  <button type="button" className="sugg-foot-close" onClick={() => setFoot('none')}>
-                    Close
-                  </button>
-                </div>
-              ) : null}
-              <button
-                type="button"
-                className="sugg-agenda-btn"
-                onClick={() => openBlocked('Adding to the agenda', 'Putting suggestions on a meeting agenda is coming soon. Nothing was saved.')}
-              >
-                Add to agenda →
-              </button>
-              <button type="button" className="sugg-circle-btn sugg-share" aria-label="Share this suggestion" onClick={() => shareLink(s.suggestionId!, title)} aria-live="polite" title={shareState === 'copied' ? 'Link copied' : shareState === 'failed' ? 'Copy failed' : 'Share'}>
-                {shareState === 'idle' ? (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7" />
-                    <path d="M16 6l-4-4-4 4" />
-                    <path d="M12 2v13" />
+          {s.suggestionId ? (
+            <div className="pj-panel-foot sugg-panel-foot">
+              <VoteControl horizontal score={s.score ?? 0} myVote={s.myVote} busy={votingIds.has(s.suggestionId)} onVote={(dir) => onVote(s, dir)} />
+              {s.commentCount != null ? (
+                <button
+                  type="button"
+                  className="cmt-bar-count"
+                  aria-label={s.commentCount === 1 ? '1 comment' : `${s.commentCount} comments`}
+                  onClick={(e) => e.currentTarget.closest('.pj-panel-body')?.querySelector('.cmt')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.4 8.4 0 1 1 21 11.5z" />
                   </svg>
-                ) : shareState === 'copied' ? (
-                  '✓'
-                ) : (
-                  '!'
-                )}
-              </button>
-              <button type="button" className="sugg-circle-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded={foot === 'menu'} onClick={() => setFoot(foot === 'menu' ? 'none' : 'menu')}>
-                ⋯
-              </button>
+                  {s.commentCount}
+                </button>
+              ) : null}
+              <div className="sugg-foot-actions">
+                {foot === 'menu' ? (
+                  <div className="sugg-foot-pop sugg-foot-menu" role="menu" aria-label="More actions">
+                    <button type="button" role="menuitem" onClick={() => shareLink(s.suggestionId!, title)} aria-live="polite">
+                      {shareState === 'copied' ? 'Link copied ✓' : shareState === 'failed' ? 'Copy failed' : 'Share'}
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => openBlocked('Turning this into a proposal', 'This feature is coming soon.')}>
+                      Turn into proposal
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => openBlocked('Turning this into a project', 'This feature is coming soon.')}>
+                      Turn into project
+                    </button>
+                    <button type="button" role="menuitem" onClick={() => openBlocked('Declining with a reason', 'This feature is coming soon.')}>
+                      Decline with a reason
+                    </button>
+                    <a
+                      role="menuitem"
+                      className="sugg-foot-menu-muted"
+                      href={`${CORTEZA_SUGGESTION_RECORD_URL}/${encodeURIComponent(s.suggestionId)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setFoot('none')}
+                    >
+                      View record ↗
+                    </a>
+                  </div>
+                ) : null}
+                {foot === 'blocked' ? (
+                  <div className="sugg-foot-pop sugg-foot-blocked" role="dialog" aria-label="Not available yet">
+                    <strong>{blockedTitle}</strong>
+                    <p>{blockedBody}</p>
+                    <button type="button" className="sugg-foot-close" onClick={() => setFoot('none')}>
+                      Close
+                    </button>
+                  </div>
+                ) : null}
+                <button
+                  type="button"
+                  className="sugg-agenda-btn"
+                  onClick={() => openBlocked('Adding to the agenda', 'Putting suggestions on a meeting agenda is coming soon. Nothing was saved.')}
+                >
+                  Add to agenda →
+                </button>
+                <button type="button" className="sugg-circle-btn" aria-label="More actions" aria-haspopup="menu" aria-expanded={foot === 'menu'} onClick={() => setFoot(foot === 'menu' ? 'none' : 'menu')}>
+                  ⋯
+                </button>
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+
+          {s.suggestionId ? <Comments key={s.suggestionId} suggestionId={s.suggestionId} onCount={(n) => onCommentCount(s, n)} /> : null}
+        </div>
       </div>
     </>,
     document.body,
