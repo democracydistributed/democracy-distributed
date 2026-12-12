@@ -4,7 +4,7 @@
 // gateway by a Next.js rewrite (see next.config.mjs). This sidesteps the gateway's
 // broken CORS headers, which block direct browser fetches.
 import type { ActivityData } from './activity';
-import type { ItemRecordData, ItemsResponse, OrgsResponse, PeopleResponse, ProjectRecordData, ProjectsResponse, SuggestionsResponse, TraceData } from './types';
+import type { CommentsResponse, ItemRecordData, ItemsResponse, OrgsResponse, PeopleResponse, ProjectRecordData, ProjectsResponse, SuggestionsResponse, TraceData } from './types';
 
 const BASE = '/api/gateway';
 
@@ -233,6 +233,31 @@ export async function postVote(suggestionId: string, vote: 'up' | 'down' | null)
   if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   return typeof data.score === 'number' ? data.score : null;
 }
+
+/** Comments on one suggestion, oldest first (src/app/api/comments). */
+export async function fetchComments(suggestionId: string): Promise<CommentsResponse> {
+  const res = await gatewayFetch(`/api/comments?suggestionId=${encodeURIComponent(suggestionId)}`);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !Array.isArray(data?.comments)) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data;
+}
+
+async function sendComment(url: string, method: 'POST' | 'PATCH' | 'DELETE', body?: Record<string, unknown>): Promise<void> {
+  const res = await gatewayFetch(url, {
+    method,
+    headers: body ? { 'content-type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+}
+
+/** `asMember` says the page showed the visitor as signed in, so a lapsed login is reported
+ *  instead of the comment quietly going up as Anonymous. */
+export const postComment = (suggestionId: string, text: string, asMember: boolean) =>
+  sendComment('/api/comments', 'POST', { suggestionId, text, asMember });
+export const editComment = (commentId: string, text: string) => sendComment(`/api/comments/${encodeURIComponent(commentId)}`, 'PATCH', { text });
+export const deleteComment = (commentId: string) => sendComment(`/api/comments/${encodeURIComponent(commentId)}`, 'DELETE');
 
 /** What a reaction is attached to. `relatedTo` is the category's full path (dataNode.name). */
 export interface ReactionTarget {

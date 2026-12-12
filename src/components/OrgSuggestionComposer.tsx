@@ -49,6 +49,7 @@ export default function OrgSuggestionComposer({
         createdAt: new Date().toISOString(),
         score: res.autoVoted ? 1 : 0,
         myVote: res.autoVoted ? 'up' : null,
+        commentCount: 0,
       });
     } catch (e) {
       setSubmitError((e as Error).message || 'Something went wrong — try again.');

@@ -222,6 +222,31 @@ export interface Suggestion {
   score?: number;
   /** This visitor's own live vote, if any. */
   myVote?: 'up' | 'down' | null;
+  /** How many comments it has. Null if they couldn't be counted. */
+  commentCount?: number | null;
+}
+
+/** A comment from our /api/comments route. */
+export interface Comment {
+  id: string;
+  text: string;
+  /** Member handle, member_xxxx, or "Anonymous". */
+  author: string;
+  anonymous: boolean;
+  /** Written by the person looking. */
+  mine: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  createdAt: string | null;
+  edited: boolean;
+  /** For replies, which aren't built yet. */
+  parentId: string | null;
+}
+
+export interface CommentsResponse {
+  comments: Comment[];
+  /** Who a new comment would be posted as; name is null for a signed-out visitor. */
+  viewer: { name: string | null };
 }
 
 export interface SuggestionsResponse {
