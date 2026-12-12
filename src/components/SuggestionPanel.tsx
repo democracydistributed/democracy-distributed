@@ -311,12 +311,17 @@ export default function SuggestionPanel({
             <div className="pj-panel-foot sugg-panel-foot">
               <VoteControl horizontal score={s.score ?? 0} myVote={s.myVote} busy={votingIds.has(s.suggestionId)} onVote={(dir) => onVote(s, dir)} />
               {s.commentCount != null ? (
-                <span className="cmt-bar-count" role="img" aria-label={s.commentCount === 1 ? '1 comment' : `${s.commentCount} comments`}>
+                <button
+                  type="button"
+                  className="cmt-bar-count"
+                  aria-label={s.commentCount === 1 ? '1 comment' : `${s.commentCount} comments`}
+                  onClick={(e) => e.currentTarget.closest('.pj-panel-body')?.querySelector('.cmt')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                >
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <path d="M21 11.5a8.4 8.4 0 0 1-12.3 7.4L3 21l2.1-5.7A8.4 8.4 0 1 1 21 11.5z" />
                   </svg>
                   {s.commentCount}
-                </span>
+                </button>
               ) : null}
               <div className="sugg-foot-actions">
                 {foot === 'menu' ? (

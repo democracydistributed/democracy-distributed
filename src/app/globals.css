@@ -755,16 +755,31 @@ span.tw-item.front { cursor:default; }
 
 /* Comments on a suggestion (components/Comments.tsx). The vote bar sits above them, inside the
    panel's scrolling body, so it loses the fixed footer's padding and background. */
-.pj-panel-body .pj-panel-foot.sugg-panel-foot { margin-top:20px; padding:10px 0 12px; background:none; flex-wrap:nowrap; gap:8px; }
+.pj-panel-body .pj-panel-foot.sugg-panel-foot { margin-top:20px; padding:10px 0 12px; background:none; flex-wrap:wrap; justify-content:flex-start; gap:8px; }
 .pj-panel-body .sugg-foot-actions { margin-left:auto; gap:8px; }
 .pj-panel-body .sugg-foot-pop { right:0; }
-.cmt-bar-count { display:inline-flex; align-items:center; gap:5px; font-family:'DM Mono',monospace; font-size:13px; color:var(--tm); }
+/* Each control sits in its own pill. */
+.pj-panel-body .vote-col.horizontal { height:40px; gap:2px; padding:0 3px; border-radius:999px; background:var(--bg-up); }
+.pj-panel-body .vote-btn { width:30px; height:34px; border-radius:999px; }
+.cmt-bar-count { display:inline-flex; align-items:center; gap:6px; height:40px; padding:0 12px; border:0; border-radius:999px; background:var(--bg-up); font-family:'DM Mono',monospace; font-size:13px; font-weight:600; color:var(--tm); cursor:pointer; }
+.cmt-bar-count:hover { color:var(--text); }
+.cmt-bar-count:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.pj-panel-body .sugg-agenda-btn { height:40px; }
+.pj-panel-body .sugg-circle-btn { width:40px; height:40px; border:0; background:var(--bg-up); color:var(--text); }
+.pj-panel-body .sugg-circle-btn:hover, .pj-panel-body .sugg-circle-btn[aria-expanded="true"] { background:var(--amber-dim); }
+/* Phones: a little less space between and inside the pills, so they stay on one line. */
+@media (max-width:419px) {
+  .pj-panel-body .pj-panel-foot.sugg-panel-foot, .pj-panel-body .sugg-foot-actions { gap:6px; }
+  .cmt-bar-count { padding:0 10px; }
+}
 /* Very narrow phones: tighten the row so it still fits on one line. */
 @media (max-width:359px) {
   .pj-panel-body .pj-panel-foot.sugg-panel-foot, .pj-panel-body .sugg-foot-actions { gap:4px; }
-  .pj-panel-body .vote-col.horizontal { gap:0; }
-  .pj-panel-body .vote-btn { width:28px; }
+  .pj-panel-body .vote-col.horizontal { gap:0; padding:0 1px; }
+  .pj-panel-body .vote-btn { width:27px; }
+  .cmt-bar-count { padding:0 8px; gap:4px; }
   .pj-panel-body .sugg-agenda-btn { padding:0 8px; letter-spacing:0; }
+  .pj-panel-body .sugg-circle-btn { width:36px; }
 }
 .cmt-card-count { letter-spacing:.08em; text-transform:uppercase; color:var(--amber-text, var(--amber)); }
 .cmt { display:flex; flex-direction:column; gap:10px; border-top:1px solid var(--border); padding-top:14px; font-size:14px; line-height:1.5; }
