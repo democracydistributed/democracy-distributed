@@ -800,6 +800,10 @@ span.tw-item.front { cursor:default; }
 .cmt-name a:hover { color:var(--accent-text, var(--accent)); text-decoration:underline; text-underline-offset:3px; }
 .cmt-name a:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .cmt-text { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--text); }
+.cmt-mention { color:var(--accent-text, var(--accent)); font-weight:500; }
+.cmt-mentions { display:flex; flex-direction:column; align-self:flex-start; min-width:180px; max-width:100%; background:var(--bg-card); border:1px solid var(--bhi, var(--border)); border-radius:10px; overflow:hidden; }
+.cmt-mentions button { min-height:36px; padding:0 14px; border:0; background:none; color:var(--text); font:inherit; font-size:13px; text-align:left; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+.cmt-mentions button[aria-selected="true"] { background:var(--cdim); }
 .cmt-time { display:flex; gap:12px; padding-left:12px; font-size:12px; color:var(--tm); }
 .cmt-more { flex:none; width:36px; height:36px; border:0; border-radius:999px; background:none; color:var(--tm); font-size:18px; line-height:1; cursor:pointer; }
 .cmt-more:hover { background:var(--cdim); color:var(--text); }

@@ -47,9 +47,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (!hasOneTarget(record.values)) return fail('This comment is linked to more than one thing, so it can’t be edited here.', 409);
 
     // updateRecord replaces every value, so send back what the record already has.
-    const values = Object.entries({ ...record.values, Comment: parsed.text })
-      .filter(([, value]) => value !== undefined && value !== null && value !== '')
-      .map(([name, value]) => ({ name, value }));
+    // All values, so a comment that tags several people keeps every tag.
+    const values = [...record.allValues.filter((v) => v.name !== 'Comment' && !!v.value), { name: 'Comment', value: parsed.text }];
     await updateRecord(identity, COMMENTS_MODULE_ID, id, values);
     return NextResponse.json({ ok: true }, { headers });
   } catch (e) {

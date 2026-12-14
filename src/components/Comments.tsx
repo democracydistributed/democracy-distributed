@@ -2,10 +2,12 @@
 
 import Link from 'next/link';
 import { signIn } from 'next-auth/react';
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { deleteComment, editComment, fetchComments, postComment } from '@/lib/api';
+import { isMentioned, splitMentions } from '@/lib/mentions';
 import { fmtRelativeTime } from '@/lib/text';
-import type { Comment, CommentsResponse } from '@/lib/types';
+import type { Comment, CommentsResponse, MentionMember } from '@/lib/types';
+import MentionTextarea from './MentionTextarea';
 import { profileHref } from './PanelMetaRow';
 
 /** How many of the newest comments show before the older ones are folded away. */
@@ -22,6 +24,8 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
   const [expanded, setExpanded] = useState(false);
   const [composing, setComposing] = useState(false);
   const [draft, setDraft] = useState('');
+  // Everyone picked from the @ list while writing this draft.
+  const picked = useRef<MentionMember[]>([]);
   // At most one comment at a time has its menu, edit box or delete question open.
   const [active, setActive] = useState<{ id: string; mode: 'menu' | 'edit' | 'delete' } | null>(null);
   const [editText, setEditText] = useState('');
@@ -67,7 +71,10 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
   async function post() {
     const text = draft.trim();
     if (!text) return;
-    if (await save(() => postComment(suggestionId, text, !!viewerName), viewerName ? 'Comment posted.' : 'Posted as Anonymous.')) {
+    // Only the people whose @Name is still in the text, each once. Never for an anonymous comment.
+    const mentions = viewerName ? [...new Set(picked.current.filter((m) => isMentioned(text, m.name)).map((m) => m.id))] : [];
+    if (await save(() => postComment(suggestionId, text, !!viewerName, mentions), viewerName ? 'Comment posted.' : 'Posted as Anonymous.')) {
+      picked.current = [];
       setDraft('');
       setComposing(false);
     }
@@ -155,7 +162,17 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
                       )}
                       {c.mine ? ' (you)' : null}
                     </div>
-                    <p className="cmt-text">{c.text}</p>
+                    <p className="cmt-text">
+                      {splitMentions(c.text, c.mentions).map((part, i) =>
+                        part.mention ? (
+                          <span className="cmt-mention" key={i}>
+                            {part.text}
+                          </span>
+                        ) : (
+                          part.text
+                        ),
+                      )}
+                    </p>
                   </div>
                   {c.canEdit || c.canDelete ? (
                     <button
@@ -236,15 +253,28 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
             </button>
           ) : (
             <div className="cmt-editor" onKeyDown={escape(() => setComposing(false))}>
-              <textarea
-                className="cmt-input"
-                aria-label="Write a comment"
-                autoFocus
-                maxLength={MAX_LENGTH}
-                placeholder="Write a comment…"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-              />
+              {viewerName ? (
+                <MentionTextarea
+                  className="cmt-input"
+                  aria-label="Write a comment"
+                  autoFocus
+                  maxLength={MAX_LENGTH}
+                  placeholder="Write a comment… type @ to tag someone"
+                  value={draft}
+                  onChange={setDraft}
+                  onPick={(m) => picked.current.push(m)}
+                />
+              ) : (
+                <textarea
+                  className="cmt-input"
+                  aria-label="Write a comment"
+                  autoFocus
+                  maxLength={MAX_LENGTH}
+                  placeholder="Write a comment…"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                />
+              )}
               <div className="cmt-compose-foot">
                 <span className="cmt-muted">
                   {viewerName ? (
@@ -264,6 +294,7 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
                     className="cmt-link"
                     onClick={() => {
                       setComposing(false);
+                      picked.current = [];
                       setDraft('');
                       setError(null);
                     }}
