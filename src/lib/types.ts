@@ -241,6 +241,14 @@ export interface Comment {
   edited: boolean;
   /** For replies, which aren't built yet. */
   parentId: string | null;
+  /** Names of the members tagged in it, to highlight their @Name. */
+  mentions: string[];
+}
+
+/** A member who can be @tagged: Corteza sign-in user ID and public handle. */
+export interface MentionMember {
+  id: string;
+  name: string;
 }
 
 export interface CommentsResponse {

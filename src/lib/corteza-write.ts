@@ -270,8 +270,10 @@ export async function recordExists(identity: WriteIdentity, moduleId: string, re
 
 export interface FoundRecord {
   recordID: string;
-  /** Field name to value, first value only (these modules' fields aren't multi-value). */
+  /** Field name to value. For a multi-value field this holds only one value: use `allValues`. */
   values: Record<string, string>;
+  /** Every value, including each one of a multi-value field. Send these back on update. */
+  allValues: RecordValue[];
   /** Corteza user ID of whoever created the record. For records made through the anonymous
    *  service account this is that account's ID, the same for every anonymous visitor. */
   createdBy: string;
@@ -296,6 +298,7 @@ function toFoundRecord(r: RawRecord): FoundRecord {
   return {
     recordID: r.recordID,
     values: Object.fromEntries((r.values ?? []).map((v) => [v.name, v.value])),
+    allValues: (r.values ?? []).map((v) => ({ name: v.name, value: v.value })),
     createdBy: r.createdBy,
     createdAt: r.createdAt ?? null,
     updatedAt: r.updatedAt ?? null,
