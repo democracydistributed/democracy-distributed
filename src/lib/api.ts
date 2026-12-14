@@ -4,7 +4,7 @@
 // gateway by a Next.js rewrite (see next.config.mjs). This sidesteps the gateway's
 // broken CORS headers, which block direct browser fetches.
 import type { ActivityData } from './activity';
-import type { CommentsResponse, ItemRecordData, ItemsResponse, MentionMember, OrgsResponse, PeopleResponse, ProjectRecordData, ProjectsResponse, SuggestionsResponse, TraceData } from './types';
+import type { CommentsResponse, ItemRecordData, ItemsResponse, MentionMember, NotificationsResponse, OrgsResponse, PeopleResponse, ProjectRecordData, ProjectsResponse, SuggestionsResponse, TraceData } from './types';
 
 const BASE = '/api/gateway';
 
@@ -240,6 +240,28 @@ export async function fetchComments(suggestionId: string): Promise<CommentsRespo
   const data = await res.json().catch(() => null);
   if (!res.ok || !Array.isArray(data?.comments)) throw new Error(data?.error || `HTTP ${res.status}`);
   return data;
+}
+
+/** The signed-in member's notifications (src/app/api/notifications). */
+export async function fetchNotifications(): Promise<NotificationsResponse> {
+  const res = await gatewayFetch('/api/notifications');
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !Array.isArray(data?.notifications)) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data;
+}
+
+/** Marks one read and returns the page it leads to, or null if there isn't one. */
+export async function openNotification(id: string): Promise<string | null> {
+  const res = await gatewayFetch(`/api/notifications/${encodeURIComponent(id)}`, { method: 'POST' });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
+  return data.href ?? null;
+}
+
+export async function markAllNotificationsRead(): Promise<void> {
+  const res = await gatewayFetch('/api/notifications/read-all', { method: 'POST' });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
 }
 
 /** Members who can be @tagged. Signed-in members only. */

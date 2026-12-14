@@ -245,6 +245,22 @@ export interface Comment {
   mentions: string[];
 }
 
+/** The signed-in member's newest notifications, from /api/notifications. */
+export interface NotificationsResponse {
+  notifications: {
+    id: string;
+    message: string;
+    /** The start of the comment it's about, or null. */
+    comment: string | null;
+    /** Public handle of who caused it, or null. */
+    actor: string | null;
+    createdAt: string | null;
+    unread: boolean;
+  }[];
+  /** All unread ones, which can be more than are listed. */
+  unread: number;
+}
+
 /** A member who can be @tagged: Corteza sign-in user ID and public handle. */
 export interface MentionMember {
   id: string;

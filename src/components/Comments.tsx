@@ -46,6 +46,23 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
     load().catch((e: Error) => setLoadError(e.message || 'Could not load the comments.'));
   }, [load]);
 
+  // A link to one comment (?comment=<id>, e.g. from a notification): show it and scroll to it, once.
+  const linked = useRef<string | null>(null);
+  const [linkedId, setLinkedId] = useState<string | null>(null);
+  useEffect(() => {
+    const want = new URLSearchParams(window.location.search).get('comment');
+    if (!want || linked.current === want || !data?.comments.some((c) => c.id === want)) return;
+    linked.current = want;
+    setExpanded(true);
+    setLinkedId(want);
+  }, [data]);
+  useEffect(() => {
+    if (!linkedId) return;
+    // Wait for the panel to finish sliding in before scrolling it.
+    const timer = setTimeout(() => document.getElementById(`comment-${linkedId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
+    return () => clearTimeout(timer);
+  }, [linkedId]);
+
   /** Runs one save, then reloads the list. Returns true if the save worked. */
   async function save(action: () => Promise<void>, done: string): Promise<boolean> {
     if (busy) return false;
@@ -132,7 +149,7 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
         // Same rule as the suggestion's author: anonymous and member_xxxx names have no page.
         const href = profileHref(c.author, c.anonymous);
         return (
-          <div className="cmt-row" key={c.id}>
+          <div className={`cmt-row${linkedId === c.id ? ' linked' : ''}`} key={c.id} id={`comment-${c.id}`}>
             <div className="cmt-avatar" aria-hidden="true">
               {initial(c)}
             </div>
