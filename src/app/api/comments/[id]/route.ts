@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteRecord, getWriteIdentity, readFullRecord, ReauthRequired, updateRecord } from '@/lib/corteza-write';
-import { COMMENTS_MODULE_ID, hasOneTarget, parseCommentText } from '@/lib/comments-server';
+import { COMMENTS_MODULE_ID, hasOneTarget, parseCommentText, TARGETS } from '@/lib/comments-server';
 
 // Editing and deleting a comment. Signed-in members only: anonymous visitors share one
 // Corteza account, so they must never be able to change anything written through it.
@@ -21,8 +21,8 @@ async function open(req: NextRequest, id: string) {
   const identity = await getWriteIdentity(req);
   if (identity.kind !== 'member') return fail('Please sign in to change a comment.', 401, { reauth: true });
   const record = await readFullRecord(identity, COMMENTS_MODULE_ID, id);
-  // Only suggestion comments can be changed from here.
-  if (!record || !record.values.related_suggestion) return fail('That comment no longer exists.', 404);
+  // Only comments on things the app shows can be changed from here.
+  if (!record || !Object.values(TARGETS).some((t) => !!record.values[t.field])) return fail('That comment no longer exists.', 404);
   return { identity, record };
 }
 

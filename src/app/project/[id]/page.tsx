@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Nav from '@/components/Nav';
+import Comments from '@/components/Comments';
 import Footer from '@/components/Footer';
 import { fetchProjectServer } from '@/lib/server-api';
 import { fmtItemDate, stripHtml } from '@/lib/text';
@@ -116,6 +117,10 @@ export default async function ProjectPage({ params }: { params: { id: string } }
           ) : (
             <p className={styles.emptyNote}>No money traced to this project yet.</p>
           )}
+        </div>
+
+        <div className={styles.section}>
+          <Comments key={params.id} target="project" targetId={params.id} />
         </div>
 
         {data.projectId ? (

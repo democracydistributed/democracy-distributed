@@ -7,6 +7,7 @@ import { fetchItemPanel } from '@/lib/api';
 import { clampWords, fmtItemDate, htmlToText } from '@/lib/text';
 import type { Item, ItemRecordData } from '@/lib/types';
 import PanelMetaRow, { PanelTag } from './PanelMetaRow';
+import Comments from './Comments';
 import ProposalDescription from './ProposalDescription';
 import TraceBubble from './TraceBubble';
 
@@ -306,6 +307,8 @@ export default function ProposalPanel({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Arrows and Escape belong to the comment box while typing in it.
+      if (e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') requestClose();
       else if (e.key === 'ArrowLeft' && index > 0) onStep(-1);
       else if (e.key === 'ArrowRight' && index < list.length - 1) onStep(1);
@@ -416,6 +419,8 @@ export default function ProposalPanel({
           )}
 
           <ProposalTraceRow detail={detail} orgId={orgId} name={title} isCommunity={isCommunity} />
+
+          {itemId ? <Comments key={itemId} target="item" targetId={itemId} /> : null}
         </div>
 
         {itemId ? (

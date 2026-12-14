@@ -4,7 +4,7 @@
 // gateway by a Next.js rewrite (see next.config.mjs). This sidesteps the gateway's
 // broken CORS headers, which block direct browser fetches.
 import type { ActivityData } from './activity';
-import type { CommentsResponse, ItemRecordData, ItemsResponse, MentionMember, NotificationsResponse, OrgsResponse, PeopleResponse, ProjectRecordData, ProjectsResponse, SuggestionsResponse, TraceData } from './types';
+import type { CommentTarget, CommentsResponse, ItemRecordData, ItemsResponse, MentionMember, NotificationsResponse, OrgsResponse, PeopleResponse, ProjectRecordData, ProjectsResponse, SuggestionsResponse, TraceData } from './types';
 
 const BASE = '/api/gateway';
 
@@ -234,9 +234,9 @@ export async function postVote(suggestionId: string, vote: 'up' | 'down' | null)
   return typeof data.score === 'number' ? data.score : null;
 }
 
-/** Comments on one suggestion, oldest first (src/app/api/comments). */
-export async function fetchComments(suggestionId: string): Promise<CommentsResponse> {
-  const res = await gatewayFetch(`/api/comments?suggestionId=${encodeURIComponent(suggestionId)}`);
+/** Comments on one suggestion, proposal or project, oldest first (src/app/api/comments). */
+export async function fetchComments(target: CommentTarget, targetId: string): Promise<CommentsResponse> {
+  const res = await gatewayFetch(`/api/comments?target=${target}&id=${encodeURIComponent(targetId)}`);
   const data = await res.json().catch(() => null);
   if (!res.ok || !Array.isArray(data?.comments)) throw new Error(data?.error || `HTTP ${res.status}`);
   return data;
@@ -284,8 +284,8 @@ async function sendComment(url: string, method: 'POST' | 'PATCH' | 'DELETE', bod
 
 /** `asMember` says the page showed the visitor as signed in, so a lapsed login is reported
  *  instead of the comment quietly going up as Anonymous. */
-export const postComment = (suggestionId: string, text: string, asMember: boolean, mentions: string[]) =>
-  sendComment('/api/comments', 'POST', { suggestionId, text, asMember, mentions });
+export const postComment = (target: CommentTarget, targetId: string, text: string, asMember: boolean, mentions: string[]) =>
+  sendComment('/api/comments', 'POST', { target, targetId, text, asMember, mentions });
 export const editComment = (commentId: string, text: string) => sendComment(`/api/comments/${encodeURIComponent(commentId)}`, 'PATCH', { text });
 export const deleteComment = (commentId: string) => sendComment(`/api/comments/${encodeURIComponent(commentId)}`, 'DELETE');
 
