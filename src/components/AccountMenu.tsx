@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { signIn, signOut } from 'next-auth/react';
 import { useTheme } from '@/context/ThemeContext';
+import NotificationBell from './NotificationBell';
 import styles from './AccountMenu.module.css';
 
 // The avatar in the nav and the menu it opens: who you are, a link to your account,
@@ -123,6 +124,8 @@ export default function AccountMenu() {
   const label = loggedIn ? `Account menu for ${who.name ?? who.email ?? 'you'}` : 'Sign in or create an account';
 
   return (
+    <>
+    {loggedIn ? <NotificationBell /> : null}
     <div className={styles.root} ref={root}>
       <button
         ref={button}
@@ -199,5 +202,6 @@ export default function AccountMenu() {
         </div>
       )}
     </div>
+    </>
   );
 }

@@ -277,6 +277,8 @@ export interface FoundRecord {
   /** Corteza user ID of whoever created the record. For records made through the anonymous
    *  service account this is that account's ID, the same for every anonymous visitor. */
   createdBy: string;
+  /** Who owns it now. Send it back on update when that isn't the person updating. */
+  ownedBy?: string;
   createdAt: string | null;
   updatedAt: string | null;
   /** Corteza's own answer on whether this identity may change the record. */
@@ -287,6 +289,7 @@ export interface FoundRecord {
 interface RawRecord {
   recordID: string;
   createdBy: string;
+  ownedBy?: string;
   createdAt?: string;
   updatedAt?: string;
   values?: RecordValue[];
@@ -300,6 +303,7 @@ function toFoundRecord(r: RawRecord): FoundRecord {
     values: Object.fromEntries((r.values ?? []).map((v) => [v.name, v.value])),
     allValues: (r.values ?? []).map((v) => ({ name: v.name, value: v.value })),
     createdBy: r.createdBy,
+    ownedBy: r.ownedBy,
     createdAt: r.createdAt ?? null,
     updatedAt: r.updatedAt ?? null,
     canUpdate: !!r.canUpdateRecord,
@@ -443,12 +447,14 @@ export async function lookupUserHandle(identity: WriteIdentity, userId: string):
 }
 
 /** Replaces a record's values. Send every field you want kept, not just the changed ones.
- *  Corteza's compose API updates with POST on the record's own URL (PUT is refused with 405). */
-export async function updateRecord(identity: WriteIdentity, moduleId: string, recordId: string, values: RecordValue[]): Promise<void> {
+ *  Corteza's compose API updates with POST on the record's own URL (PUT is refused with 405).
+ *  Pass `ownedBy` for a record someone else owns: without it Corteza reads the update as a change
+ *  of owner and refuses it. */
+export async function updateRecord(identity: WriteIdentity, moduleId: string, recordId: string, values: RecordValue[], ownedBy?: string): Promise<void> {
   const res = await fetch(recordUrl(moduleId, recordId), {
     method: 'POST',
     headers: { authorization: `Bearer ${identity.token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ values }),
+    body: JSON.stringify({ values, ownedBy }),
     cache: 'no-store',
   });
   if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('update');
