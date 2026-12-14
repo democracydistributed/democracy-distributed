@@ -1,4 +1,6 @@
 import { findAllRecords, type FoundRecord, type WriteIdentity } from '@/lib/corteza-write';
+import { SUGGESTION_MODULE_ID } from '@/lib/votes-server';
+import type { CommentTarget } from '@/lib/types';
 
 // Shared by the comments routes (src/app/api/comments). Server-only.
 
@@ -14,9 +16,20 @@ export function hasOneTarget(values: Record<string, string>): boolean {
   return TARGET_FIELDS.filter((f) => !!values[f] && values[f] !== '0').length === 1;
 }
 
-/** All comments on one suggestion, oldest first. `suggestionId` must already be validated as digits. */
-export function findSuggestionComments(identity: WriteIdentity, suggestionId: string): Promise<FoundRecord[]> {
-  return findAllRecords(identity, COMMENTS_MODULE_ID, `related_suggestion='${suggestionId}'`, 'createdAt ASC');
+/** What the app lets people comment on: the Comments field for each, and the module it points to. */
+export const TARGETS: Record<CommentTarget, { field: string; moduleId: string }> = {
+  suggestion: { field: 'related_suggestion', moduleId: SUGGESTION_MODULE_ID },
+  item: { field: 'related_item', moduleId: '404424858832076801' },
+  project: { field: 'related_project', moduleId: '400783829086568449' },
+};
+
+export function parseTargetType(raw: unknown): CommentTarget | null {
+  return typeof raw === 'string' && Object.prototype.hasOwnProperty.call(TARGETS, raw) ? (raw as CommentTarget) : null;
+}
+
+/** All comments on one thing, oldest first. `id` must already be validated as digits. */
+export function findComments(identity: WriteIdentity, target: CommentTarget, id: string): Promise<FoundRecord[]> {
+  return findAllRecords(identity, COMMENTS_MODULE_ID, `${TARGETS[target].field}='${id}'`, 'createdAt ASC');
 }
 
 // How many suggestions to ask about in one search, to keep the query a sensible length.

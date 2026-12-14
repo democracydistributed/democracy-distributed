@@ -1,12 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createRecord, getAnonymousUserId, getWriteIdentity, recordExists, ReauthRequired, type RecordValue, type WriteIdentity } from '@/lib/corteza-write';
-import { COMMENTS_MODULE_ID, findSuggestionComments, hasOneTarget, parseCommentText } from '@/lib/comments-server';
+import { COMMENTS_MODULE_ID, findComments, hasOneTarget, parseCommentText, parseTargetType, TARGETS } from '@/lib/comments-server';
 import { memberLabel } from '@/lib/creator-label';
 import { listMembers } from '@/lib/members-server';
 import { isMentioned, MAX_MENTIONS } from '@/lib/mentions';
-import { SUGGESTION_MODULE_ID } from '@/lib/votes-server';
 
-// Comments on a suggestion. Runs as the visitor's own identity (a member, or the anonymous
+// Comments on a suggestion, proposal or project. Runs as the visitor's own identity (a member, or the anonymous
 // service account), so Corteza records the real author and applies its own permissions.
 
 export const dynamic = 'force-dynamic';
@@ -31,12 +30,13 @@ async function mentionIds(identity: WriteIdentity, raw: unknown, text: string): 
 }
 
 export async function GET(req: NextRequest) {
-  const suggestionId = (req.nextUrl.searchParams.get('suggestionId') ?? '').trim();
-  if (!/^\d{1,20}$/.test(suggestionId)) return fail('Unknown suggestion', 400);
+  const target = parseTargetType(req.nextUrl.searchParams.get('target'));
+  const targetId = (req.nextUrl.searchParams.get('id') ?? '').trim();
+  if (!target || !/^\d{1,20}$/.test(targetId)) return fail('Unknown page', 400);
 
   try {
     const identity = await getWriteIdentity(req);
-    const [records, anonUserId] = await Promise.all([findSuggestionComments(identity, suggestionId), getAnonymousUserId()]);
+    const [records, anonUserId] = await Promise.all([findComments(identity, target, targetId), getAnonymousUserId()]);
     const myId = identity.kind === 'member' ? identity.userId : undefined;
 
     // One name lookup per distinct person.
@@ -87,9 +87,10 @@ export async function POST(req: NextRequest) {
     return fail('Invalid request body', 400);
   }
 
-  // Allow-list: only the suggestion's ID, the text and the tagged members are saved.
-  const suggestionId = typeof body.suggestionId === 'string' ? body.suggestionId.trim() : '';
-  if (!/^\d{1,20}$/.test(suggestionId)) return fail('Unknown suggestion', 400);
+  // Allow-list: only the one thing commented on, the text and the tagged members are saved.
+  const target = parseTargetType(body.target);
+  const targetId = typeof body.targetId === 'string' ? body.targetId.trim() : '';
+  if (!target || !/^\d{1,20}$/.test(targetId)) return fail('Unknown page', 400);
   const parsed = parseCommentText(body.text);
   if ('error' in parsed) return fail(parsed.error, 400);
 
@@ -98,11 +99,11 @@ export async function POST(req: NextRequest) {
     if (body.asMember === true && identity.kind !== 'member') {
       return fail('Your login has expired, please log in again.', 401, { reauth: true });
     }
-    if (!(await recordExists(identity, SUGGESTION_MODULE_ID, suggestionId))) return fail('Unknown suggestion', 404);
+    if (!(await recordExists(identity, TARGETS[target].moduleId, targetId))) return fail('Unknown page', 404);
 
     const values: RecordValue[] = [
       { name: 'Comment', value: parsed.text },
-      { name: 'related_suggestion', value: suggestionId },
+      { name: TARGETS[target].field, value: targetId },
     ];
     if (!hasOneTarget(Object.fromEntries(values.map((v) => [v.name, v.value])))) return fail('A comment needs exactly one target.', 400);
 

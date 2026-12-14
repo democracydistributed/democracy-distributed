@@ -373,7 +373,7 @@ export default function SuggestionPanel({
             </div>
           ) : null}
 
-          {s.suggestionId ? <Comments key={s.suggestionId} suggestionId={s.suggestionId} onCount={(n) => onCommentCount(s, n)} /> : null}
+          {s.suggestionId ? <Comments key={s.suggestionId} target="suggestion" targetId={s.suggestionId} onCount={(n) => onCommentCount(s, n)} /> : null}
         </div>
       </div>
     </>,

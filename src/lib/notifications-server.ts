@@ -1,5 +1,5 @@
 import { findAllRecords, findRecords, countRecords, readFullRecord, readRecord, updateRecord, ReauthRequired, type FoundRecord, type WriteIdentity } from '@/lib/corteza-write';
-import { COMMENTS_MODULE_ID } from '@/lib/comments-server';
+import { COMMENTS_MODULE_ID, TARGETS } from '@/lib/comments-server';
 import { memberLabel } from '@/lib/creator-label';
 import { fetchOrgServer } from '@/lib/server-api';
 import { SUGGESTION_MODULE_ID } from '@/lib/votes-server';
@@ -105,9 +105,9 @@ async function linkFor(member: Member, values: Record<string, string>): Promise<
     if (type !== 'Community Group' && type !== 'DD Government') return null;
     return `/org/${orgId}?tab=suggestions&suggestion=${suggestionId}${comment ? `&comment=${commentId}` : ''}`;
   }
-  const itemId = target('related_item');
-  if (itemId) return `/item/${itemId}`;
-  const projectId = target('related_project');
-  if (projectId) return `/project/${projectId}`;
+  const itemId = target(TARGETS.item.field);
+  if (itemId) return `/item/${itemId}${comment ? `?comment=${commentId}` : ''}`;
+  const projectId = target(TARGETS.project.field);
+  if (projectId) return `/project/${projectId}${comment ? `?comment=${commentId}` : ''}`;
   return null;
 }

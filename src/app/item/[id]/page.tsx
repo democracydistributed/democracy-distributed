@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Nav from '@/components/Nav';
+import Comments from '@/components/Comments';
 import Footer from '@/components/Footer';
 import { fetchItemServer, fetchOrgServer } from '@/lib/server-api';
 import TraceWheel, { type TraceLink } from '@/components/TraceWheel';
@@ -152,6 +153,10 @@ export default async function ItemPage({ params }: { params: { id: string } }) {
             <TraceWheel side="from" links={fromLinks} orgId={orgId || undefined} emptyLabel="Link a suggestion" emptyHref="/contribute" />
             <TraceWheel side="to" links={toLinks} emptyLabel={isCommunity ? 'Link a project' : 'Help link this record'} emptyHref="/contribute" />
           </div>
+        </div>
+
+        <div className={styles.section}>
+          <Comments key={params.id} target="item" targetId={params.id} />
         </div>
 
         {/* Utility links — Source document (Item.Link) + Corteza record, side by side */}

@@ -442,6 +442,9 @@ export interface Department {
   parentId: string | null;
 }
 
+/** What a comment can be about. */
+export type CommentTarget = 'suggestion' | 'item' | 'project';
+
 export interface PeopleResponse {
   orgId?: string;
   /** Absent until /people is switched to v2. */

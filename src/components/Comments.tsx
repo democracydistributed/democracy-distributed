@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { deleteComment, editComment, fetchComments, postComment } from '@/lib/api';
 import { isMentioned, splitMentions } from '@/lib/mentions';
 import { fmtRelativeTime } from '@/lib/text';
-import type { Comment, CommentsResponse, MentionMember } from '@/lib/types';
+import type { Comment, CommentTarget, CommentsResponse, MentionMember } from '@/lib/types';
 import MentionTextarea from './MentionTextarea';
 import { profileHref } from './PanelMetaRow';
 
@@ -16,9 +16,12 @@ const MAX_LENGTH = 5000;
 
 const plural = (n: number) => `${n} comment${n === 1 ? '' : 's'}`;
 
-/** The comment block for one suggestion. Give it a `key` of the suggestion's ID, so a draft
- *  or an open menu never carries over to another one. */
-export default function Comments({ suggestionId, onCount }: { suggestionId: string; onCount: (n: number) => void }) {
+/** What each target is called in the app. */
+const NOUN: Record<CommentTarget, string> = { suggestion: 'suggestion', item: 'proposal', project: 'project' };
+
+/** The comment block for one suggestion, proposal or project. Give it a `key` of the
+ *  target's ID, so a draft or an open menu never carries over to another one. */
+export default function Comments({ target, targetId, onCount }: { target: CommentTarget; targetId: string; onCount?: (n: number) => void }) {
   const [data, setData] = useState<CommentsResponse | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -34,13 +37,13 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
   const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const d = await fetchComments(suggestionId);
+    const d = await fetchComments(target, targetId);
     setData(d);
     setLoadError(null);
-    onCount(d.comments.length);
+    onCount?.(d.comments.length);
     // onCount is left out on purpose: it changes on every render of the list behind.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [suggestionId]);
+  }, [target, targetId]);
 
   useEffect(() => {
     load().catch((e: Error) => setLoadError(e.message || 'Could not load the comments.'));
@@ -90,7 +93,7 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
     if (!text) return;
     // Only the people whose @Name is still in the text, each once. Never for an anonymous comment.
     const mentions = viewerName ? [...new Set(picked.current.filter((m) => isMentioned(text, m.name)).map((m) => m.id))] : [];
-    if (await save(() => postComment(suggestionId, text, !!viewerName, mentions), viewerName ? 'Comment posted.' : 'Posted as Anonymous.')) {
+    if (await save(() => postComment(target, targetId, text, !!viewerName, mentions), viewerName ? 'Comment posted.' : 'Posted as Anonymous.')) {
       picked.current = [];
       setDraft('');
       setComposing(false);
@@ -137,7 +140,7 @@ export default function Comments({ suggestionId, onCount }: { suggestionId: stri
       </div>
 
       {loadError ? <p className="cmt-error">{loadError}</p> : null}
-      {all.length === 0 ? <p className="cmt-muted">No comments yet. Start the conversation about this suggestion.</p> : null}
+      {all.length === 0 ? <p className="cmt-muted">No comments yet. Start the conversation about this {NOUN[target]}.</p> : null}
       {hidden > 0 ? (
         <button type="button" className="cmt-earlier" onClick={() => setExpanded(true)}>
           View {hidden === 1 ? '1 earlier comment' : `${hidden} earlier comments`}

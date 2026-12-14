@@ -7,6 +7,7 @@ import { fetchProjects } from '@/lib/api';
 import type { Formatter } from '@/lib/format';
 import { clampWords, fmtMonthYear, fmtProjectDate, htmlToText, stripHtml } from '@/lib/text';
 import type { Project, ProjectTask, ProjectsResponse } from '@/lib/types';
+import Comments from '../Comments';
 import PanelMetaRow, { PanelTag } from '../PanelMetaRow';
 import TraceBubble from '../TraceBubble';
 
@@ -299,6 +300,8 @@ function ProjectPanel({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Arrows and Escape belong to the comment box while typing in it.
+      if (e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') requestClose();
       else if (e.key === 'ArrowLeft' && index > 0) onStep(-1);
       else if (e.key === 'ArrowRight' && index < list.length - 1) onStep(1);
@@ -449,6 +452,8 @@ function ProjectPanel({
           })()}
 
           <TraceRow p={p} />
+
+          {p.projectId ? <Comments key={p.projectId} target="project" targetId={p.projectId} /> : null}
         </div>
 
         {p.projectId ? (
