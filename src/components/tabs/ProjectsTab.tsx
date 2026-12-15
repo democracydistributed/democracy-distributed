@@ -40,8 +40,8 @@ const CLOSED_STATUSES = new Set(['done', 'cancelled', 'canceled']);
 
 type View = 'open' | 'backlog' | 'closed';
 const VIEWS: { id: View; label: string }[] = [
-  { id: 'open', label: 'Open' },
   { id: 'backlog', label: 'Backlog' },
+  { id: 'open', label: 'Open' },
   { id: 'closed', label: 'Closed' },
 ];
 
