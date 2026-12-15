@@ -118,7 +118,7 @@ export default function OrgPage({ orgId, initialOrg, initialSankey, initialError
     <>
       <div data-org-type={isCommunity ? 'community' : 'gov'} style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <Nav />
-      <PageHeader org={org} />
+      <PageHeader org={org} orgId={orgId} />
 
       <div className="tab-bar" role="tablist" aria-label="Page sections" onKeyDown={tabKeys.onKeyDown}>
         {TABS.map((t) => (

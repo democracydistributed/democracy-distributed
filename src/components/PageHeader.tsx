@@ -20,7 +20,7 @@ function Description({ text }: { text: string | null }) {
   );
 }
 
-export default function PageHeader({ org }: { org: OrgData | null }) {
+export default function PageHeader({ org, orgId }: { org: OrgData | null; orgId?: string }) {
   const [ready, setReady] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
   const flowRef = useRef<SVGSVGElement>(null);
@@ -82,7 +82,7 @@ export default function PageHeader({ org }: { org: OrgData | null }) {
             {showImg ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={`/api/org-image/${encodeURIComponent(photoId)}`}
+                src={`/api/org-image/${encodeURIComponent(photoId)}${orgId ? `?org=${encodeURIComponent(orgId)}` : ''}`}
                 alt={`${org.name ?? 'Organization'} logo`}
                 className="org-seal-img"
                 onError={() => setImgFailed(true)}

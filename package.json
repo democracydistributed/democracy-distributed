@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "next lint",
     "check:sankey": "node scripts/check-sankey-health.mjs",
-    "check:rich-text": "npx tsx scripts/check-rich-text.ts"
+    "check:rich-text": "npx tsx scripts/check-rich-text.ts",
+    "check:org-image": "node scripts/check-org-image.mjs"
   },
   "dependencies": {
     "d3-sankey": "^0.12.3",
