@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Nav from '@/components/Nav';
+import Bidding from '@/components/Bidding';
 import Comments from '@/components/Comments';
 import Footer from '@/components/Footer';
 import { fetchProjectServer } from '@/lib/server-api';
@@ -63,6 +64,9 @@ export default async function ProjectPage({ params }: { params: { id: string } }
             <p className={styles.desc}>{summary}</p>
           </div>
         ) : null}
+
+        {/* Bidding — read from the Procurement Requests linked to this project; renders nothing without one */}
+        {data.projectId ? <Bidding key={data.projectId} projectId={data.projectId} labelClass="sec-lbl" /> : null}
 
         {/* Traces From — the parent Item; links back to the item record */}
         {item && item.itemId ? (

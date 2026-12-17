@@ -610,6 +610,8 @@ html.light .fin-empty-card { box-shadow:0 18px 50px rgba(15,26,48,.14); }
 .pj-trow-facts { display:flex; flex-wrap:wrap; gap:4px 20px; margin-top:10px; font-size:13px; color:var(--tm); }
 .pj-linkbtn { background:none; border:none; padding:2px; cursor:pointer; text-align:left; font-family:'DM Mono',monospace; font-size:12px; letter-spacing:.06em; color:var(--accent-text, var(--accent)); }
 .pj-linkbtn:hover { text-decoration:underline; }
+/* Project card: one quiet line on who won the City's request and how many bids it drew. No money. */
+.pj-bidline { margin-top:8px; font-family:'DM Mono',monospace; font-size:12px; color:var(--tm); line-height:1.4; overflow-wrap:anywhere; }
 .pj-chip-add { padding:2px 8px; border-radius:4px; border:1px dashed var(--border); color:var(--tm); font:inherit; text-decoration:none; cursor:pointer; }
 .pj-chip-add:hover, .pj-chip-add:focus-visible { color:var(--text); border-color:var(--accent); }
 .pj-toolbar { display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
