@@ -102,6 +102,11 @@ function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
           Show {hiddenCount} more {hiddenCount === 1 ? 'bidder' : 'bidders'} ▾
         </button>
       ) : null}
+      {long && all ? (
+        <button type="button" className={styles.btn} onClick={() => setAll(false)}>
+          Show fewer bidders ▴
+        </button>
+      ) : null}
     </div>
   );
 
