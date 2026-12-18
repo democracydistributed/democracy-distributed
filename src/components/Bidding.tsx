@@ -129,25 +129,26 @@ function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
         ) : (
           <>
             {lead ? (
-              <>
-                <div className={styles.winner}>
-                  {lead.name}
-                  {winners.length > 1 ? <span className={styles.winnerMore}>+{winners.length - 1} more {winners.length === 2 ? 'winner' : 'winners'}</span> : null}
+              <div className={styles.top}>
+                <div className={styles.topLeft}>
+                  <div className={styles.winner}>
+                    {lead.name}
+                    {winners.length > 1 ? <span className={styles.winnerMore}>+{winners.length - 1} more {winners.length === 2 ? 'winner' : 'winners'}</span> : null}
+                  </div>
+                  <div className={styles.winnerLine}>
+                    <Pill status="Won" />
+                  </div>
                 </div>
-                <div className={styles.winnerLine}>
-                  <Pill status="Won" />
-                  {leadPrice != null ? (
-                    <span className={styles.price}>
-                      {formatAmount(leadPrice, r.currency)}{' '}
-                      <span className={styles.priceNote}>
-                        awarded, not spent{partial ? ` · published for ${pricedWinners.length} of ${winners.length} winners` : ''}
-                      </span>
-                    </span>
-                  ) : (
-                    <span className={styles.priceNote}>{winners.length > 1 ? 'Prices not published' : 'Price not published'}</span>
-                  )}
-                </div>
-              </>
+                {leadPrice != null ? (
+                  <div
+                    className={styles.bigAmt}
+                    title={partial ? `Published for ${pricedWinners.length} of ${winners.length} winners` : undefined}
+                  >
+                    <span className={styles.bigNum}>{formatAmount(leadPrice, r.currency)}</span>
+                    <span className={styles.bigNote}>awarded, not spent</span>
+                  </div>
+                ) : null}
+              </div>
             ) : (
               <div className={styles.noWinner}>No winner is recorded for this request.</div>
             )}
