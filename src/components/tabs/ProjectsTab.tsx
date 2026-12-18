@@ -7,9 +7,8 @@ import { fetchProjects } from '@/lib/api';
 import type { Formatter } from '@/lib/format';
 import { clampWords, fmtMonthYear, fmtProjectDate, htmlToText, stripHtml } from '@/lib/text';
 import type { Project, ProjectTask, ProjectsResponse } from '@/lib/types';
-import Bidding, { useBiddingSummaries } from '../Bidding';
+import Bidding, { CardChips, useBiddingSummaries } from '../Bidding';
 import Comments from '../Comments';
-import { summaryLine } from '@/lib/bidding';
 import PanelMetaRow, { PanelTag } from '../PanelMetaRow';
 import TraceBubble from '../TraceBubble';
 
@@ -391,7 +390,7 @@ function ProjectPanel({
             <p className="pj-para pj-empty">No description yet.</p>
           )}
 
-          {p.projectId ? <Bidding key={p.projectId} projectId={p.projectId} labelClass="pj-lbl" labelStyle={{ marginBottom: 10 }} /> : null}
+          {p.projectId ? <Bidding key={p.projectId} projectId={p.projectId} labelClass="pj-lbl" labelStyle={{ marginBottom: 10 }} compact /> : null}
 
           {(() => {
             const hasTasks = p.preparedTasks.length > 0 || p.doneTasks.length > 0;
@@ -765,7 +764,7 @@ export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId
               </div>
               {p.desc ? <div className="proj-desc">{p.desc}</div> : null}
               {p.projectId && bidSummaries[p.projectId] ? (
-                <div className="pj-bidline">{summaryLine(bidSummaries[p.projectId])}</div>
+                <CardChips summary={bidSummaries[p.projectId]} />
               ) : null}
               {hasProgress ? (
                 <div className="pj-prog">
