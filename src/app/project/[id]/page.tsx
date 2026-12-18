@@ -4,6 +4,7 @@ import Nav from '@/components/Nav';
 import Bidding from '@/components/Bidding';
 import Comments from '@/components/Comments';
 import Footer from '@/components/Footer';
+import TraceWheel, { type TraceLink } from '@/components/TraceWheel';
 import { fetchOrgServer, fetchProjectServer } from '@/lib/server-api';
 import { getAnonymousToken, readRecord } from '@/lib/corteza-write';
 import { fmtItemDate, stripHtml } from '@/lib/text';
@@ -56,6 +57,24 @@ export default async function ProjectPage({ params }: { params: { id: string } }
   const item = data.authorizingItem;
   const ledger = data.ledgerEntries || [];
 
+  const fromLinks: TraceLink[] =
+    item && item.itemId
+      ? [{
+          key: `item-${item.itemId}`,
+          kind: 'Decision',
+          title: item.subject || item.itemNumber || 'Item',
+          href: `/item/${encodeURIComponent(item.itemId)}`,
+          icon: '◆',
+        }]
+      : [];
+  const toLinks: TraceLink[] = ledger.map((l, i) => ({
+    key: `payment-${l.ledgerId || i}`,
+    kind: 'Payment',
+    title: l.description || 'Ledger entry',
+    href: l.ledgerId ? `/transaction/${encodeURIComponent(l.ledgerId)}` : null,
+    icon: '$',
+  }));
+
   return (
     <div className={styles.page}>
       <Nav />
@@ -86,33 +105,13 @@ export default async function ProjectPage({ params }: { params: { id: string } }
         {/* Bidding — read from the Procurement Requests linked to this project; renders nothing without one */}
         {data.projectId ? <Bidding key={data.projectId} projectId={data.projectId} labelClass="sec-lbl" /> : null}
 
-        {/* Traces From — the parent Item; links back to the item record */}
-        {item && item.itemId ? (
-          <div className={styles.section}>
-            <div className="sec-lbl">Traces From</div>
-            <Link className={styles.card} href={`/item/${encodeURIComponent(item.itemId)}`} style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}>
-              <div className={styles.cardTop}>
-                <span className={styles.cardTitle}>{item.subject || 'Item'}</span>
-                <span style={{ color: 'var(--amber)' }}>→</span>
-              </div>
-              {item.itemNumber || item.date ? (
-                <div className={styles.cardMeta}>
-                  {[item.itemNumber, fmtItemDate(item.date)].filter(Boolean).join(' · ')}
-                </div>
-              ) : null}
-            </Link>
+        {/* Trace: one wheel per side, same as the item record. From = the authorizing item; to = payments. */}
+        <div className={styles.section}>
+          <div className="trace-row">
+            <TraceWheel side="from" links={fromLinks} emptyLabel="Link a decision" emptyHref="/contribute" />
+            <TraceWheel side="to" links={toLinks} emptyLabel="Link a payment" emptyHref="/contribute" />
           </div>
-        ) : (
-          <div className={styles.section}>
-            <div className="sec-lbl">Traces From</div>
-            <p className={styles.emptyNote}>
-              Not linked yet{' '}
-              <a className={styles.contributeChip} href="/contribute" title="Help link the decision behind this project">
-                + Link decision
-              </a>
-            </p>
-          </div>
-        )}
+        </div>
 
         {/* Money traced — Ledger entries where Ledger.Project = this project */}
         <div className={styles.section}>
