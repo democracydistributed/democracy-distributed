@@ -4,10 +4,12 @@ import Nav from '@/components/Nav';
 import Bidding from '@/components/Bidding';
 import Comments from '@/components/Comments';
 import Footer from '@/components/Footer';
-import { fetchProjectServer } from '@/lib/server-api';
+import { fetchOrgServer, fetchProjectServer } from '@/lib/server-api';
+import { getAnonymousToken, readRecord } from '@/lib/corteza-write';
 import { fmtItemDate, stripHtml } from '@/lib/text';
 import styles from '@/components/ItemRecord.module.css';
 
+const PROJECT_MODULE_ID = '400783829086568449';
 const CORTEZA_PROJECT_RECORD_URL = 'https://app.democracydistributed.com/compose/ns/DD/pages/400783829088927745/record';
 
 function money(n: number | null | undefined): string {
@@ -40,6 +42,15 @@ export default async function ProjectPage({ params }: { params: { id: string } }
     );
   }
 
+  // The gateway doesn't say which organization owns the project, so read it from the record.
+  // Public read as the anonymous account; any failure just means no back link.
+  const orgId = await readRecord({ kind: 'anonymous', token: await getAnonymousToken() }, PROJECT_MODULE_ID, params.id)
+    .then((v) => (v?.Organization && /^\d{1,20}$/.test(v.Organization) ? v.Organization : ''))
+    .catch(() => '');
+  const org = orgId ? await fetchOrgServer(orgId).catch(() => null) : null;
+  const isCommunity = org?.type === 'Community Group' || org?.type === 'DD Government';
+  const orgHref = orgId ? `/org/${encodeURIComponent(orgId)}` : null;
+
   const summary = stripHtml(data.description);
   const due = fmtItemDate(data.dueDate);
   const item = data.authorizingItem;
@@ -48,7 +59,14 @@ export default async function ProjectPage({ params }: { params: { id: string } }
   return (
     <div className={styles.page}>
       <Nav />
-      <div className={styles.main}>
+      <div className={styles.main} data-org-type={org ? (isCommunity ? 'community' : 'gov') : undefined}>
+        {/* Back to the org's Projects tab, same as the item record */}
+        {orgHref ? (
+          <Link className="item-back" href={`${orgHref}?tab=projects`}>
+            ← {org?.name || 'Back to the organization'}
+          </Link>
+        ) : null}
+
         {/* Identity — all live from the Project record */}
         <div className={styles.headMeta}>
           {data.status ? <span className="tag tag-teal">{data.status}</span> : null}
