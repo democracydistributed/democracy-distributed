@@ -1,12 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Nav from '@/components/Nav';
+import Bidding from '@/components/Bidding';
 import Comments from '@/components/Comments';
 import Footer from '@/components/Footer';
-import { fetchProjectServer } from '@/lib/server-api';
+import TraceWheel, { type TraceLink } from '@/components/TraceWheel';
+import { fetchOrgServer, fetchProjectServer } from '@/lib/server-api';
+import { getAnonymousToken, readRecord } from '@/lib/corteza-write';
 import { fmtItemDate, stripHtml } from '@/lib/text';
 import styles from '@/components/ItemRecord.module.css';
 
+const PROJECT_MODULE_ID = '400783829086568449';
 const CORTEZA_PROJECT_RECORD_URL = 'https://app.democracydistributed.com/compose/ns/DD/pages/400783829088927745/record';
 
 function money(n: number | null | undefined): string {
@@ -39,15 +43,49 @@ export default async function ProjectPage({ params }: { params: { id: string } }
     );
   }
 
+  // The gateway doesn't say which organization owns the project, so read it from the record.
+  // Public read as the anonymous account; any failure just means no back link.
+  const orgId = await readRecord({ kind: 'anonymous', token: await getAnonymousToken() }, PROJECT_MODULE_ID, params.id)
+    .then((v) => (v?.Organization && /^\d{1,20}$/.test(v.Organization) ? v.Organization : ''))
+    .catch(() => '');
+  const org = orgId ? await fetchOrgServer(orgId).catch(() => null) : null;
+  const isCommunity = org?.type === 'Community Group' || org?.type === 'DD Government';
+  const orgHref = orgId ? `/org/${encodeURIComponent(orgId)}` : null;
+
   const summary = stripHtml(data.description);
   const due = fmtItemDate(data.dueDate);
   const item = data.authorizingItem;
   const ledger = data.ledgerEntries || [];
 
+  const fromLinks: TraceLink[] =
+    item && item.itemId
+      ? [{
+          key: `item-${item.itemId}`,
+          kind: 'Decision',
+          title: item.subject || item.itemNumber || 'Item',
+          href: `/item/${encodeURIComponent(item.itemId)}`,
+          icon: '◆',
+        }]
+      : [];
+  const toLinks: TraceLink[] = ledger.map((l, i) => ({
+    key: `payment-${l.ledgerId || i}`,
+    kind: 'Payment',
+    title: l.description || 'Ledger entry',
+    href: l.ledgerId ? `/transaction/${encodeURIComponent(l.ledgerId)}` : null,
+    icon: '$',
+  }));
+
   return (
     <div className={styles.page}>
       <Nav />
-      <div className={styles.main}>
+      <div className={styles.main} data-org-type={org ? (isCommunity ? 'community' : 'gov') : undefined}>
+        {/* Back to the org's Projects tab, same as the item record */}
+        {orgHref ? (
+          <Link className="item-back" href={`${orgHref}?tab=projects`}>
+            ← {org?.name || 'Back to the organization'}
+          </Link>
+        ) : null}
+
         {/* Identity — all live from the Project record */}
         <div className={styles.headMeta}>
           {data.status ? <span className="tag tag-teal">{data.status}</span> : null}
@@ -64,33 +102,16 @@ export default async function ProjectPage({ params }: { params: { id: string } }
           </div>
         ) : null}
 
-        {/* Traces From — the parent Item; links back to the item record */}
-        {item && item.itemId ? (
-          <div className={styles.section}>
-            <div className="sec-lbl">Traces From</div>
-            <Link className={styles.card} href={`/item/${encodeURIComponent(item.itemId)}`} style={{ display: 'block', textDecoration: 'none', color: 'inherit' }}>
-              <div className={styles.cardTop}>
-                <span className={styles.cardTitle}>{item.subject || 'Item'}</span>
-                <span style={{ color: 'var(--amber)' }}>→</span>
-              </div>
-              {item.itemNumber || item.date ? (
-                <div className={styles.cardMeta}>
-                  {[item.itemNumber, fmtItemDate(item.date)].filter(Boolean).join(' · ')}
-                </div>
-              ) : null}
-            </Link>
+        {/* Bidding — read from the Procurement Requests linked to this project; renders nothing without one */}
+        {data.projectId ? <Bidding key={data.projectId} projectId={data.projectId} labelClass="sec-lbl" /> : null}
+
+        {/* Trace: one wheel per side, same as the item record. From = the authorizing item; to = payments. */}
+        <div className={styles.section}>
+          <div className="trace-row">
+            <TraceWheel side="from" links={fromLinks} emptyLabel="Link a decision" emptyHref="/contribute" />
+            <TraceWheel side="to" links={toLinks} emptyLabel="Link a payment" emptyHref="/contribute" />
           </div>
-        ) : (
-          <div className={styles.section}>
-            <div className="sec-lbl">Traces From</div>
-            <p className={styles.emptyNote}>
-              Not linked yet{' '}
-              <a className={styles.contributeChip} href="/contribute" title="Help link the decision behind this project">
-                + Link decision
-              </a>
-            </p>
-          </div>
-        )}
+        </div>
 
         {/* Money traced — Ledger entries where Ledger.Project = this project */}
         <div className={styles.section}>

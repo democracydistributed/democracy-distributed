@@ -19,6 +19,9 @@ const ROW = 66; // vertical distance between the front bubble and a neighbour
 const BUBBLE_H = 56;
 const R = 150; // radius of the wheel's arc
 const STEP = 26; // degrees between links on the arc
+const WHEEL_STEP = 40; // scroll distance (px) that turns the wheel one link
+const WHEEL_GAP = 140; // fewest ms between two wheel-driven turns
+const WHEEL_IDLE = 200; // a pause this long starts a new scroll gesture
 
 /**
  * One side of a record's trace (IM-17): "Traces from" on the left, "Leads to" on the right.
@@ -78,17 +81,31 @@ export default function TraceWheel({
   };
 
   // A wheel turn shouldn't also scroll the page, so this listener can't be passive.
+  // Small movements (a gentle trackpad scroll) are added up until they amount to one step, and a
+  // steady scroll keeps turning, at most one step every WHEEL_GAP ms.
   useEffect(() => {
     const el = boxRef.current;
     if (!el || n < 2) return;
+    let acc = 0;
+    let lastEvent = 0;
+    let lastStep = 0;
     const onWheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaY) < 4) return;
+      if (e.deltaY === 0) return;
       e.preventDefault();
-      turn(e.deltaY > 0 ? 1 : -1);
+      const now = Date.now();
+      if (now - lastEvent > WHEEL_IDLE) acc = 0; // a new gesture starts from zero
+      lastEvent = now;
+      // Mice may report lines or pages rather than pixels.
+      acc += e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 100 : e.deltaY;
+      if (Math.abs(acc) < WHEEL_STEP || now - lastStep < WHEEL_GAP) return;
+      lastStep = now;
+      lastTurn.current = now;
+      const dir = acc > 0 ? 1 : -1; // read before the reset: the updater below runs later
+      acc = 0;
+      setPick((p) => (p + dir + n) % n);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [n]);
 
   const placed = useMemo(
