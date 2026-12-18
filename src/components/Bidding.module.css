@@ -1,77 +1,143 @@
-/* Bidding on projects: one box per procurement request. Colours come from the site's own
-   tokens so light and dark both work; only Won uses the amber accent. */
+/* Bidding on projects. Friendly, scannable: who got the contract, for how much, and was it the
+   cheapest. Names and labels use the site's DM Sans; DM Mono is only for numbers. Amber is kept
+   for the winner. Colours come from the site tokens so light and dark both work. */
 
-.section { margin: 0 0 28px; }
-.stack { display: flex; flex-direction: column; gap: 14px; }
+.section { margin: 0 0 28px; scroll-margin-top: 90px; }
+.stackBoxes { display: flex; flex-direction: column; gap: 14px; }
 
-.boxHead {
-  font-family: 'DM Mono', monospace;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: var(--tm);
-  margin: 0 0 6px;
-}
+.num { font-family: 'DM Mono', monospace; }
+.boxHead { font-size: 13px; color: var(--tm); margin: 0 0 6px; }
 
 .box {
   border: 1px solid var(--border);
   background: var(--cdim);
-  border-radius: 8px;
-  padding: 12px 14px 4px;
+  border-radius: 16px;
+  padding: 14px 16px 6px;
   min-width: 0;
 }
 
-.winner {
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.3;
-  color: var(--th, var(--text));
-  overflow-wrap: anywhere;
-}
-.winnerMore { font-weight: 400; color: var(--tm); font-size: 13px; margin-left: 6px; }
-.noWinner { font-size: 14px; color: var(--tm); line-height: 1.4; }
+.meta { font-size: 13px; color: var(--tm); margin-bottom: 12px; font-weight: 400; }
 
-.winnerLine { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; }
-.price { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--text); }
-.priceNote { color: var(--tm); font-family: "DM Mono", monospace; font-size: 13px; }
-
-.pill {
-  display: inline-block;
-  font-family: 'DM Mono', monospace;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  line-height: 1;
-  padding: 4px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  white-space: nowrap;
-  color: var(--tm);
-  background: var(--cdim);
-}
-.pillWon {
-  color: var(--amber-text, var(--amber));
-  background: var(--amber-dim);
-  border-color: rgba(232, 160, 32, 0.4);
-  font-weight: 500;
-}
-.pillDashed { background: transparent; border-style: dashed; border-color: color-mix(in srgb, var(--tm) 75%, transparent); }
-
-/* The toggle and the City link share one row; each is at least 44px tall to tap. */
-.foot {
+/* ---- Winner card ---- */
+.winnerCard {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0 16px;
-  margin-top: 4px;
+  gap: 12px;
+  background: var(--bg-card);
+  border: 1px solid rgba(232, 160, 32, 0.35);
+  border-radius: 14px;
+  padding: 12px 14px;
 }
-.btn, .doc {
+.winnerCardCompact { padding: 10px 12px; }
+.winnerMain { flex: 1 1 auto; min-width: 0; }
+.winnerLabel { font-size: 12px; color: var(--tm); font-weight: 400; line-height: 1.2; }
+.winnerName { font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--th, var(--text)); overflow-wrap: break-word; }
+.winnerName a { color: inherit; }
+.more { font-weight: 400; font-size: 13px; color: var(--tm); margin-left: 8px; white-space: nowrap; }
+.lowest {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--cdim);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 9px 2px 7px;
+}
+.winnerAmt { flex: none; display: flex; flex-direction: column; align-items: flex-end; text-align: right; max-width: 40%; }
+.amtBig { font-family: 'DM Mono', monospace; font-size: 24px; font-weight: 500; line-height: 1.1; color: var(--amber-text, var(--amber)); }
+.amtNote { font-size: 12px; color: var(--tm); line-height: 1.25; margin-top: 3px; font-weight: 400; }
+
+/* ---- Avatars ---- */
+.avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--tm);
+  background: var(--cdim);
+  border: 1px solid var(--border);
+}
+.avatarWin { color: var(--amber-text, var(--amber)); background: var(--amber-dim); border-color: rgba(232, 160, 32, 0.4); }
+.avatarSm { width: 30px; height: 30px; font-size: 11px; }
+.avatarMore { font-size: 11px; }
+
+/* ---- Folded long list ---- */
+.stackRow { display: flex; align-items: center; gap: 10px; margin: 12px 2px 0; }
+.stack { display: flex; }
+.stack .avatar { background: var(--bg-card); box-shadow: 0 0 0 2px var(--bg-card); }
+.stack .avatar + .avatar { margin-left: -5px; }
+.stack .avatar { font-size: 10px; letter-spacing: 0; }
+.stackText { font-size: 13px; color: var(--tm); }
+
+/* ---- Bar list ---- */
+.rows { list-style: none; margin: 12px 0 0; padding: 0; }
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) 92px;
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.rows .row:first-child { border-top: none; }
+.rName { font-size: 14px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; font-weight: 400; }
+.rNameWin { font-weight: 600; }
+.nameLink { color: var(--text); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--tm) 55%, transparent); text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; }
+.nameLink:hover { text-decoration-color: currentColor; }
+.winnerName .nameLink { min-height: 0; }
+.note { display: inline-block; margin-left: 8px; font-size: 12px; color: var(--tm); background: var(--cdim); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; vertical-align: 1px; }
+
+.track { height: 10px; border-radius: 999px; background: var(--cdim); overflow: hidden; }
+.bar { height: 100%; border-radius: 999px; background: color-mix(in srgb, var(--tm) 45%, transparent); }
+.barWin { background: var(--amber); }
+.rAmt { text-align: right; }
+.rAmt .num { font-size: 13px; color: var(--text); }
+.numWin { color: var(--amber-text, var(--amber)) !important; font-weight: 500; }
+.none { font-size: 12px; color: var(--tm); white-space: nowrap; }
+.trackEmpty { height: 10px; }
+
+/* ---- Name chips (no prices published) ---- */
+.chipWrap { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.nameChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 12px;
+  border-radius: 18px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.nameChipWin { color: var(--amber-text, var(--amber)); background: var(--amber-dim); border-color: rgba(232, 160, 32, 0.4); font-weight: 500; }
+.nameChip .nameLink { min-height: 0; color: inherit; }
+.nameChip .note { margin-left: 0; }
+.noPrices { font-size: 13px; color: var(--tm); margin: 10px 0 0; line-height: 1.4; }
+
+/* ---- Footer ---- */
+.foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 16px; margin-top: 4px; }
+.btn, .link {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   padding: 0 2px;
-  font-family: 'DM Mono', monospace;
-  font-size: 12px;
-  letter-spacing: 0.06em;
+  font-size: 14px;
+  font-weight: 500;
   color: var(--accent-text, var(--accent));
   background: none;
   border: none;
@@ -79,46 +145,44 @@
   text-decoration: none;
   text-align: left;
 }
-.btn:hover, .doc:hover { text-decoration: underline; }
-.btn:focus-visible, .doc:focus-visible, .rowLink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
-.docPlain { color: var(--tm); cursor: default; }
-.docPlain:hover { text-decoration: none; }
+.btn:hover, .link:hover { text-decoration: underline; }
+.btn:focus-visible, .link:focus-visible, .nameLink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.docPlain { gap: 5px; font-size: 13px; color: var(--tm); min-height: 44px; display: inline-flex; align-items: center; }
+.title { font-size: 14px; line-height: 1.5; color: var(--text); margin: 0 0 10px; overflow-wrap: anywhere; font-weight: 400; }
+.empty { font-size: 14px; line-height: 1.5; color: var(--tm); margin: 0 0 6px; }
+.emptyCompact { font-size: 14px; line-height: 1.5; color: var(--tm); margin: 0; padding: 4px 2px 8px; }
 
-.detail { border-top: 1px solid var(--border); padding: 12px 0 2px; margin-top: 4px; }
-.facts { font-family: 'DM Mono', monospace; font-size: 12px; color: var(--tm); line-height: 1.5; }
-.title { font-size: 14px; line-height: 1.45; color: var(--text); margin: 4px 0 10px; overflow-wrap: anywhere; }
-.noPrices { font-size: 13px; line-height: 1.45; color: var(--tm); margin: 0 0 6px; }
-.empty { font-size: 14px; line-height: 1.5; color: var(--tm); margin: 8px 0 0; }
-
-.rows { list-style: none; margin: 0; padding: 0; }
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+/* ---- Project card chips ---- */
+.cardChips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cardChip {
+  display: inline-flex;
   align-items: center;
-  column-gap: 12px;
-  padding: 9px 0;
-  border-top: 1px solid var(--border);
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tm);
+  background: var(--cdim);
+  border: 1px solid var(--border);
+  max-width: 100%;
+  min-width: 0;
 }
-.rows .row:first-child { border-top: none; }
-.row .pill { justify-self: start; }
-.rowNoPrice { grid-template-columns: minmax(0, 1fr) auto; }
-.name { font-size: 14px; line-height: 1.35; color: var(--text); overflow-wrap: anywhere; }
-.rowLink { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-text, var(--accent)); text-decoration: none; }
-.rowLink:hover { text-decoration: underline; }
-.amt { font-family: 'DM Mono', monospace; font-size: 13px; text-align: right; min-width: 7ch; color: var(--text); }
-.amtNone { color: var(--tm); font-size: 12px; }
-.hiddenTag { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--tm); margin-left: 8px; }
+.cardChipWin { color: var(--amber-text, var(--amber)); background: var(--amber-dim); border-color: rgba(232, 160, 32, 0.4); }
+.cardChipText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 @media (max-width: 480px) {
+  .box { padding: 12px 12px 4px; }
+  .winnerName { font-size: 16px; }
+  .amtBig { font-size: 22px; }
+  /* Name gets the full width; the amount drops underneath, lined up with the name. */
+  .winnerCard { flex-wrap: wrap; row-gap: 6px; }
+  .winnerAmt { flex-basis: 100%; max-width: none; flex-direction: row; align-items: baseline; justify-content: flex-start; gap: 10px; text-align: left; padding-left: 56px; }
+  .amtNote { margin-top: 0; }
   .row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
-  .row .name, .row .rowLink { grid-column: 1 / -1; }
-  .row .amt { text-align: right; }
+  .rName { grid-column: 1 / -1; }
+  .row .track { grid-column: 1; }
+  .row .trackEmpty { display: none; }
+  .row .rAmt { grid-column: 2; min-width: 64px; }
 }
-
-/* Closed box: winner and pill on the left, the awarded amount big on the right. */
-.top { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px 16px; flex-wrap: wrap; }
-.topLeft { flex: 1 1 14ch; min-width: 0; }
-.bigAmt { display: flex; flex-direction: column; align-items: flex-end; margin-left: auto; }
-.bigNum { font-family: 'DM Mono', monospace; font-size: 24px; font-weight: 500; line-height: 1.1; color: var(--amber-text, var(--amber)); }
-.bigNote { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--tm); margin-top: 2px; }
-@media (max-width: 480px) { .bigNum { font-size: 20px; } }

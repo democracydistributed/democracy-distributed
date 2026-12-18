@@ -170,7 +170,7 @@ export function displayName(raw: string): string {
   if (/[a-z]/.test(raw)) return raw;
   let first = true;
   return raw.replace(/\S+/g, (token) => {
-    if (token.toUpperCase() === 'O/A') return 'O/A';
+    if (/^[O0]\/A$/i.test(token)) return 'O/A';
     const out = token.replace(/[A-Za-z]+/g, (w) => {
       const lower = w.toLowerCase();
       const isFirst = first;
@@ -280,9 +280,3 @@ export function requestFacts(bids: BidRow[]): RequestFacts {
   };
 }
 
-/** Old card line, removed once the card uses chips. */
-export function summaryLine(s: BiddingSummary): string {
-  const bids = `${s.bidCount} ${s.bidCount === 1 ? 'bid' : 'bids'}`;
-  if (!s.winner) return bids;
-  return `Won by ${s.winner}${s.moreWinners > 0 ? ` +${s.moreWinners}` : ''} · ${bids}`;
-}

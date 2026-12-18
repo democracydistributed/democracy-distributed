@@ -3,172 +3,276 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import {
+  diffAmount,
+  displayName,
   formatAmount,
+  initialsOf,
   isWon,
+  requestFacts,
+  requestMeta,
+  shortAmount,
   type BidRow,
   type BiddingResponse,
+  type BiddingSummary,
   type BiddingSummaryMap,
   type RequestBox,
+  type RequestFacts,
 } from '@/lib/bidding';
 import styles from './Bidding.module.css';
 
-const OPEN_LIMIT = 10; // more bids than this and the list starts short
-const OTHERS_SHOWN = 3; // ...with this many non-winners beside the winners
+const LONG_LIST = 8; // more bidders than this and the list starts folded
+const BUBBLES = 4; // avatar bubbles shown while it is folded
 
-// "2023-07-05" is a calendar date, not a moment: reading it as UTC would show the day before in Toronto.
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-function day(s: string | null): string | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s ?? '');
-  if (!m) return null;
-  return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`;
-}
+// Statuses that tell you something. "Not selected" and "Bid received" say nothing worth a label.
+const NOTE_STATUSES = new Set(['disqualified', 'did not meet requirements']);
+const noteFor = (b: BidRow) => (b.status && NOTE_STATUSES.has(b.status.trim().toLowerCase()) ? b.status : null);
 
-function Pill({ status }: { status: string | null }) {
-  if (!status) return null;
-  const s = status.trim().toLowerCase();
-  const cls = s === 'won' ? styles.pillWon : s === 'bid received' ? styles.pillDashed : '';
-  return <span className={`${styles.pill} ${cls}`}>{status}</span>;
-}
-
-function BidLine({ b, currency, showPrice }: { b: BidRow; currency: string | null; showPrice: boolean }) {
+function AwardIcon({ size = 14 }: { size?: number }) {
   return (
-    <li className={`${styles.row} ${showPrice ? '' : styles.rowNoPrice}`}>
-      {b.orgId ? (
-        <Link className={styles.rowLink} href={`/org/${encodeURIComponent(b.orgId)}`}>
-          {b.name}
-        </Link>
-      ) : (
-        <span className={styles.name}>
-          {b.name}
-          {b.hidden ? <span className={styles.hiddenTag}>Hidden from the public</span> : null}
-        </span>
-      )}
-      <Pill status={b.status} />
-      {showPrice ? (
-        b.amount != null ? (
-          <span className={styles.amt}>{formatAmount(b.amount, currency)}</span>
-        ) : (
-          <span className={`${styles.amt} ${styles.amtNone}`}>Not published</span>
-        )
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="9" r="6" />
+      <path d="M8.5 14.5 7 22l5-3 5 3-1.5-7.5" />
+    </svg>
+  );
+}
+
+function Avatar({ name, winner, small }: { name: string; winner?: boolean; small?: boolean }) {
+  return (
+    <span className={`${styles.avatar} ${winner ? styles.avatarWin : ''} ${small ? styles.avatarSm : ''}`} aria-hidden="true">
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+/** A bidder's name, shown in normal case, with the City's own text on hover. Linked when matched to an org. */
+function Name({ b, className }: { b: BidRow; className?: string }) {
+  const shown = displayName(b.name);
+  const title = shown !== b.name ? b.name : undefined;
+  return b.orgId ? (
+    <Link className={`${styles.nameLink} ${className ?? ''}`} href={`/org/${encodeURIComponent(b.orgId)}`} title={title}>
+      {shown}
+    </Link>
+  ) : (
+    <span className={className} title={title}>
+      {shown}
+    </span>
+  );
+}
+
+/** Who got the contract, and for how much. Used full size on the project page and compact in the side panel. */
+function WinnerCard({ r, facts, compact }: { r: RequestBox; facts: RequestFacts; compact?: boolean }) {
+  const lead = facts.winners[0];
+  const n = r.bids.length;
+  const cur = r.currency;
+  const total = facts.awardTotal;
+  const exact = total == null ? undefined : facts.ceiling ? `${formatAmount(total, cur)} listed for each winner` : formatAmount(total, cur) + (facts.partial ? ` (published for ${facts.winners.filter((w) => w.amount != null).length} of ${facts.winners.length} winners)` : '');
+  return (
+    <div className={`${styles.winnerCard} ${compact ? styles.winnerCardCompact : ''}`}>
+      <Avatar name={lead.name} winner />
+      <div className={styles.winnerMain}>
+        <div className={styles.winnerLabel}>Contract went to</div>
+        <div className={styles.winnerName}>
+          <Name b={lead} />
+          {facts.winners.length > 1 ? <span className={styles.more}>+{facts.winners.length - 1} more</span> : null}
+        </div>
+        {facts.lowest ? (
+          <span className={styles.lowest}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+            Lowest of {n} bids
+          </span>
+        ) : null}
+      </div>
+      {total != null ? (
+        <div className={styles.winnerAmt} title={exact}>
+          <span className={styles.amtBig}>
+            {shortAmount(total, cur)}
+            {facts.ceiling ? ' each' : ''}
+          </span>
+          <span className={styles.amtNote}>{facts.ceiling ? 'likely a ceiling, not a bid' : 'awarded, not spent yet'}</span>
+        </div>
       ) : null}
-    </li>
+    </div>
+  );
+}
+
+/** The one row per bidder: name, a bar sized by price, and an amount (or the gap from the winner). */
+function BidBars({ r, facts }: { r: RequestBox; facts: RequestFacts }) {
+  const cur = r.currency;
+  const oneWinnerPrice = facts.winners.length === 1 && facts.winners[0].amount != null ? (facts.winners[0].amount as number) : null;
+  return (
+    <ul className={styles.rows}>
+      {r.bids.map((b) => {
+        const won = isWon(b.status);
+        const note = noteFor(b);
+        const bar = facts.ceiling || b.amount == null || facts.max == null ? null : Math.max(3, Math.round((b.amount / facts.max) * 100));
+        const exact = b.amount != null ? formatAmount(b.amount, cur) : undefined;
+        return (
+          <li key={b.id} className={styles.row}>
+            <div className={styles.rName}>
+              <Name b={b} className={won ? styles.rNameWin : undefined} />
+              {note ? <span className={styles.note}>{note}</span> : null}
+              {b.hidden ? <span className={styles.note}>Hidden from the public</span> : null}
+            </div>
+            {bar != null ? (
+              <div className={styles.track} aria-hidden="true">
+                <div className={`${styles.bar} ${won ? styles.barWin : ''}`} style={{ width: `${bar}%` }} />
+              </div>
+            ) : (
+              <div className={styles.trackEmpty} aria-hidden="true" />
+            )}
+            <div className={styles.rAmt}>
+              {b.amount == null ? (
+                <span className={styles.none}>Not published</span>
+              ) : (
+                <span className={`${styles.num} ${won ? styles.numWin : ''}`} title={exact}>
+                  {!won && oneWinnerPrice != null && !facts.ceiling ? diffAmount(b.amount, oneWinnerPrice, cur) : shortAmount(b.amount, cur)}
+                </span>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** When no price was published there is nothing to measure: just who bid, with the winner marked. */
+function BidChips({ r }: { r: RequestBox }) {
+  return (
+    <>
+      <div className={styles.chipWrap}>
+        {r.bids.map((b) => {
+          const won = isWon(b.status);
+          const note = noteFor(b);
+          return (
+            <span key={b.id} className={`${styles.nameChip} ${won ? styles.nameChipWin : ''}`}>
+              {won ? <AwardIcon size={13} /> : null}
+              <Name b={b} />
+              {note ? <span className={styles.note}>{note}</span> : null}
+              {b.hidden ? <span className={styles.note}>Hidden</span> : null}
+            </span>
+          );
+        })}
+      </div>
+      <p className={styles.noPrices}>The City didn’t publish prices.</p>
+    </>
   );
 }
 
 function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
-  const [open, setOpen] = useState(false);
-  const [all, setAll] = useState(false);
-
-  const winners = r.bids.filter((b) => isWon(b.status));
+  const facts = requestFacts(r.bids);
   const n = r.bids.length;
-  const anyPrice = r.bids.some((b) => b.amount != null);
-  const lead = winners[0];
-  // Several winners: add up only the prices the City published, and say how many that covers.
-  const pricedWinners = winners.filter((w) => w.amount != null);
-  const leadPrice = pricedWinners.length > 0 ? pricedWinners.reduce((sum, w) => sum + (w.amount as number), 0) : null;
-  const partial = winners.length > 1 && pricedWinners.length < winners.length;
+  const folded = n > LONG_LIST;
+  const [showAll, setShowAll] = useState(false);
+  const [details, setDetails] = useState(false);
+  const open = !folded || showAll;
+  const others = r.bids.filter((b) => !isWon(b.status));
+  const stackFrom = others.slice(0, BUBBLES);
+  const rest = Math.max(0, others.length - stackFrom.length);
 
-  const long = n > OPEN_LIMIT;
-  const shown = long && !all ? [...winners, ...r.bids.filter((b) => !isWon(b.status)).slice(0, OTHERS_SHOWN)] : r.bids;
-  const hiddenCount = n - shown.length;
-
-  const dates = [day(r.start), day(r.end)].filter(Boolean).join(' – ');
-  const facts = [r.type, r.status, dates].filter(Boolean).join(' · ');
-  const doc = r.docNumber ? `City doc ${r.docNumber}` : null;
-  const docEl = doc ? (
-    r.sourceLink ? (
-      <a className={styles.doc} href={r.sourceLink} target="_blank" rel="noopener noreferrer">
-        {doc} ↗
-      </a>
-    ) : (
-      <span className={`${styles.doc} ${styles.docPlain}`}>{doc}</span>
-    )
+  const source = r.sourceLink ? (
+    <a className={styles.link} href={r.sourceLink} target="_blank" rel="noopener noreferrer" title={r.docNumber ? `City document ${r.docNumber}` : undefined}>
+      City source ↗
+    </a>
+  ) : r.docNumber ? (
+    <span className={styles.docPlain}>
+      City doc{' '}
+      <span className={styles.num}>{r.docNumber}</span>
+    </span>
   ) : (
     <span />
   );
 
-  const details = (
-    <div className={styles.detail}>
-      {facts ? <div className={styles.facts}>{facts}</div> : null}
-      {r.title ? <div className={styles.title}>{r.title}</div> : null}
-      {n > 0 && !anyPrice ? <p className={styles.noPrices}>The City didn’t publish prices for these bids.</p> : null}
-      {n > 0 ? (
-        <ul className={styles.rows}>
-          {shown.map((b) => (
-            <BidLine key={b.id} b={b} currency={r.currency} showPrice={anyPrice} />
-          ))}
-        </ul>
-      ) : null}
-      {hiddenCount > 0 ? (
-        <button type="button" className={styles.btn} onClick={() => setAll(true)}>
-          Show {hiddenCount} more {hiddenCount === 1 ? 'bidder' : 'bidders'} ▾
-        </button>
-      ) : null}
-      {long && all ? (
-        <button type="button" className={styles.btn} onClick={() => setAll(false)}>
-          Show fewer bidders ▴
-        </button>
-      ) : null}
-    </div>
-  );
-
   return (
     <div>
-      {heading ? (
-        <div className={styles.boxHead}>
-          {[r.type, r.docNumber].filter(Boolean).join(' · ') || 'Procurement request'}
-        </div>
-      ) : null}
+      {heading ? <div className={styles.boxHead}>{r.docNumber ? <>Doc <span className={styles.num}>{r.docNumber}</span></> : 'Procurement request'}</div> : null}
       <div className={styles.box}>
+        <div className={styles.meta}>{requestMeta(r)}</div>
+
         {n === 0 ? (
-          <>
-            {details}
-            <p className={styles.empty}>No bids published for this request.</p>
-            <div className={styles.foot}>{docEl}</div>
-          </>
+          <p className={styles.empty}>No bids published for this request.</p>
         ) : (
           <>
-            {lead ? (
-              <div className={styles.top}>
-                <div className={styles.topLeft}>
-                  <div className={styles.winner}>
-                    {lead.name}
-                    {winners.length > 1 ? <span className={styles.winnerMore}>+{winners.length - 1} more {winners.length === 2 ? 'winner' : 'winners'}</span> : null}
-                  </div>
-                  <div className={styles.winnerLine}>
-                    <Pill status="Won" />
-                  </div>
+            {facts.winners.length > 0 ? <WinnerCard r={r} facts={facts} /> : <p className={styles.empty}>No winner is recorded for this request.</p>}
+
+            {folded && !showAll ? (
+              <div className={styles.stackRow}>
+                <div className={styles.stack} aria-hidden="true">
+                  {stackFrom.map((b) => (
+                    <Avatar key={b.id} name={b.name} small />
+                  ))}
+                  {rest > 0 ? <span className={`${styles.avatar} ${styles.avatarSm} ${styles.avatarMore}`}>+{rest}</span> : null}
                 </div>
-                {leadPrice != null ? (
-                  <div
-                    className={styles.bigAmt}
-                    title={partial ? `Published for ${pricedWinners.length} of ${winners.length} winners` : undefined}
-                  >
-                    <span className={styles.bigNum}>{formatAmount(leadPrice, r.currency)}</span>
-                    <span className={styles.bigNote}>awarded, not spent</span>
-                  </div>
-                ) : null}
+                <span className={styles.stackText}>{others.length} other bidders</span>
               </div>
-            ) : (
-              <div className={styles.noWinner}>No winner is recorded for this request.</div>
-            )}
-            <div className={styles.foot}>
-              <button type="button" className={styles.btn} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-                {open ? 'Hide bids ▴' : `Show ${n} ${n === 1 ? 'bid' : 'bids'} ▾`}
+            ) : null}
+
+            {open ? (facts.anyPrice ? <BidBars r={r} facts={facts} /> : <BidChips r={r} />) : null}
+
+            {folded ? (
+              <button type="button" className={styles.btn} aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
+                {showAll ? 'Hide bidders ▴' : 'See all bidders ▾'}
               </button>
-              {docEl}
-            </div>
-            {open ? details : null}
+            ) : null}
           </>
         )}
+
+        <div className={styles.foot}>
+          {source}
+          {r.title ? (
+            <button type="button" className={styles.btn} aria-expanded={details} onClick={() => setDetails((v) => !v)}>
+              {details ? 'Hide request details ▴' : 'Request details ▾'}
+            </button>
+          ) : null}
+        </div>
+        {details && r.title ? <p className={styles.title}>{r.title}</p> : null}
       </div>
+    </div>
+  );
+}
+
+/** The side panel's version: who won and for how much, with a way through to the full section. */
+function CompactBox({ r, projectId }: { r: RequestBox; projectId: string }) {
+  const facts = requestFacts(r.bids);
+  const n = r.bids.length;
+  return (
+    <div className={styles.box}>
+      {n === 0 ? (
+        <p className={styles.emptyCompact}>No bids published for this request.</p>
+      ) : facts.winners.length > 0 ? (
+        <WinnerCard r={r} facts={facts} compact />
+      ) : (
+        <p className={styles.emptyCompact}>
+          {n} {n === 1 ? 'bid' : 'bids'}, no winner recorded.
+        </p>
+      )}
+      {n > 0 ? (
+        <div className={styles.foot}>
+          <a className={styles.link} href={`/project/${encodeURIComponent(projectId)}#bidding`} target="_blank" rel="noopener noreferrer">
+            See all {n} {n === 1 ? 'bid' : 'bids'} ↗
+          </a>
+        </div>
+      ) : null}
     </div>
   );
 }
 
 /** The "Bidding" section of a project: nothing at all when the project has no procurement request.
  *  `labelClass` is the page's own small grey section label (pj-lbl in the side panel, sec-lbl on the page). */
-export default function Bidding({ projectId, labelClass, labelStyle }: { projectId: string; labelClass: string; labelStyle?: React.CSSProperties }) {
+export default function Bidding({
+  projectId,
+  labelClass,
+  labelStyle,
+  compact,
+}: {
+  projectId: string;
+  labelClass: string;
+  labelStyle?: React.CSSProperties;
+  /** The side panel shows a short winner card and links to the project page for the rest. */
+  compact?: boolean;
+}) {
   const [requests, setRequests] = useState<RequestBox[] | null>(null);
 
   useEffect(() => {
@@ -185,20 +289,38 @@ export default function Bidding({ projectId, labelClass, labelStyle }: { project
 
   if (!requests || requests.length === 0) return null;
   return (
-    <div className={styles.section}>
+    <div className={styles.section} id="bidding">
       <div className={labelClass} style={labelStyle}>
         Bidding
       </div>
-      <div className={styles.stack}>
-        {requests.map((r) => (
-          <Box key={r.id} r={r} heading={requests.length > 1} />
-        ))}
+      <div className={styles.stackBoxes}>
+        {requests.map((r) => (compact ? <CompactBox key={r.id} r={r} projectId={projectId} /> : <Box key={r.id} r={r} heading={requests.length > 1} />))}
       </div>
     </div>
   );
 }
 
-/** One request for every project at once, for the one-line summary on cards. Quiet on failure: no line. */
+/** The two quiet chips on a project card: who won, and how many bids. No money on cards. */
+export function CardChips({ summary }: { summary: BiddingSummary }) {
+  return (
+    <div className={styles.cardChips}>
+      {summary.winner ? (
+        <span className={`${styles.cardChip} ${styles.cardChipWin}`} title={summary.winner}>
+          <AwardIcon size={13} />
+          <span className={styles.cardChipText}>
+            {displayName(summary.winner)}
+            {summary.moreWinners > 0 ? ` +${summary.moreWinners}` : ''}
+          </span>
+        </span>
+      ) : null}
+      <span className={styles.cardChip}>
+        {summary.bidCount} {summary.bidCount === 1 ? 'bid' : 'bids'}
+      </span>
+    </div>
+  );
+}
+
+/** One request for every project at once, for the card chips. Quiet on failure: no chips. */
 export function useBiddingSummaries(): BiddingSummaryMap {
   const [map, setMap] = useState<BiddingSummaryMap>({});
   useEffect(() => {
