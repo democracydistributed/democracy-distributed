@@ -20,7 +20,6 @@ import {
 } from '@/lib/bidding';
 import styles from './Bidding.module.css';
 
-const LONG_LIST = 8; // more bidders than this and the list starts folded
 const BUBBLES = 4; // avatar bubbles shown while it is folded
 
 // Statuses that tell you something. "Not selected" and "Bid received" say nothing worth a label.
@@ -164,11 +163,12 @@ function BidChips({ r }: { r: RequestBox }) {
 function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
   const facts = requestFacts(r.bids);
   const n = r.bids.length;
-  const folded = n > LONG_LIST;
   const [showAll, setShowAll] = useState(false);
   const [details, setDetails] = useState(false);
-  const open = !folded || showAll;
   const others = r.bids.filter((b) => !isWon(b.status));
+  // The list starts folded whenever anyone besides the winner(s) bid; "See all bidders" opens it.
+  const folded = others.length > 0;
+  const open = !folded || showAll;
   const stackFrom = others.slice(0, BUBBLES);
   const rest = Math.max(0, others.length - stackFrom.length);
 
@@ -205,7 +205,7 @@ function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
                   ))}
                   {rest > 0 ? <span className={`${styles.avatar} ${styles.avatarSm} ${styles.avatarMore}`}>+{rest}</span> : null}
                 </div>
-                <span className={styles.stackText}>{others.length} other bidders</span>
+                <span className={styles.stackText}>{others.length} other {others.length === 1 ? 'bidder' : 'bidders'}</span>
               </div>
             ) : null}
 
