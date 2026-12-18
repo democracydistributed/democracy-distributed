@@ -32,7 +32,7 @@
 
 .winnerLine { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; }
 .price { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--text); }
-.priceNote { color: var(--tm); }
+.priceNote { color: var(--tm); font-family: "DM Mono", monospace; font-size: 13px; }
 
 .pill {
   display: inline-block;

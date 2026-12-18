@@ -62,9 +62,11 @@ function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
   const winners = r.bids.filter((b) => isWon(b.status));
   const n = r.bids.length;
   const anyPrice = r.bids.some((b) => b.amount != null);
-  // Only one winner, with a price, gets a price in the closed box: with several winners one figure would mislead.
   const lead = winners[0];
-  const leadPrice = winners.length === 1 && lead.amount != null ? lead.amount : null;
+  // Several winners: add up only the prices the City published, and say how many that covers.
+  const pricedWinners = winners.filter((w) => w.amount != null);
+  const leadPrice = pricedWinners.length > 0 ? pricedWinners.reduce((sum, w) => sum + (w.amount as number), 0) : null;
+  const partial = winners.length > 1 && pricedWinners.length < winners.length;
 
   const long = n > OPEN_LIMIT;
   const shown = long && !all ? [...winners, ...r.bids.filter((b) => !isWon(b.status)).slice(0, OTHERS_SHOWN)] : r.bids;
@@ -136,9 +138,14 @@ function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
                   <Pill status="Won" />
                   {leadPrice != null ? (
                     <span className={styles.price}>
-                      {formatAmount(leadPrice, r.currency)} <span className={styles.priceNote}>awarded, not spent</span>
+                      {formatAmount(leadPrice, r.currency)}{' '}
+                      <span className={styles.priceNote}>
+                        awarded, not spent{partial ? ` · published for ${pricedWinners.length} of ${winners.length} winners` : ''}
+                      </span>
                     </span>
-                  ) : null}
+                  ) : (
+                    <span className={styles.priceNote}>{winners.length > 1 ? 'Prices not published' : 'Price not published'}</span>
+                  )}
                 </div>
               </>
             ) : (
