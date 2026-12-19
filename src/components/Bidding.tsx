@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { signIn } from 'next-auth/react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import {
+  BID_OUTCOMES,
   diffAmount,
   displayName,
   formatAmount,
@@ -54,6 +56,24 @@ function Name({ b, className }: { b: BidRow; className?: string }) {
   ) : (
     <span className={className} title={title}>
       {shown}
+    </span>
+  );
+}
+
+/** On a bid a member added: who added it and the link they gave. Imported bids show nothing here. */
+function AddedBy({ b }: { b: BidRow }) {
+  if (!b.memberAdded) return null;
+  return (
+    <span className={styles.addedBy}>
+      Added by {b.addedBy ?? 'a member'}
+      {b.source ? (
+        <>
+          {' · '}
+          <a className={styles.addedLink} href={b.source} target="_blank" rel="noopener noreferrer nofollow ugc">
+            their source ↗
+          </a>
+        </>
+      ) : null}
     </span>
   );
 }
@@ -113,6 +133,7 @@ function BidBars({ r, facts }: { r: RequestBox; facts: RequestFacts }) {
               <Name b={b} className={won ? styles.rNameWin : undefined} />
               {note ? <span className={styles.note}>{note}</span> : null}
               {b.hidden ? <span className={styles.note}>Hidden from the public</span> : null}
+              <AddedBy b={b} />
             </div>
             {bar != null ? (
               <div className={styles.track} aria-hidden="true">
@@ -151,6 +172,7 @@ function BidChips({ r }: { r: RequestBox }) {
               <Name b={b} />
               {note ? <span className={styles.note}>{note}</span> : null}
               {b.hidden ? <span className={styles.note}>Hidden</span> : null}
+              <AddedBy b={b} />
             </span>
           );
         })}
@@ -160,7 +182,164 @@ function BidChips({ r }: { r: RequestBox }) {
   );
 }
 
-function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
+type AddState =
+  | { step: 'closed' }
+  | { step: 'checking' }
+  | { step: 'signin' }
+  | { step: 'form'; handle: string | null }
+  | { step: 'added'; name: string; handle: string | null };
+
+/** "+ Add bidders" for a request the City published no bidder list for. A signed-in member fills
+ *  in one bidder at a time; it's saved as theirs and shows on the page right away. */
+function AddBidders({ r, projectId, onAdded, hasBids }: { r: RequestBox; projectId: string; onAdded: () => void; hasBids: boolean }) {
+  const [state, setState] = useState<AddState>({ step: 'closed' });
+  const [name, setName] = useState('');
+  const [outcome, setOutcome] = useState<string>(BID_OUTCOMES[0]);
+  const [price, setPrice] = useState('');
+  const [source, setSource] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const uid = useId();
+  const doc = r.docNumber ? `doc ${r.docNumber}` : 'this request';
+
+  const open = async (keepSource: boolean) => {
+    setError(null);
+    setName('');
+    setOutcome(BID_OUTCOMES[0]);
+    setPrice('');
+    if (!keepSource) setSource('');
+    setState({ step: 'checking' });
+    const me = await fetch('/api/me?brief=1', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+    setState(me?.ok ? { step: 'form', handle: me.handle ?? null } : { step: 'signin' });
+  };
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy || state.step !== 'form') return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/bidding/bids', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ projectId, requestId: r.id, name, outcome, price, source }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.status === 401) {
+        setState({ step: 'signin' });
+        return;
+      }
+      if (!res.ok || !data?.ok) {
+        setError(data?.error ?? 'Something went wrong, please try again.');
+        return;
+      }
+      setState({ step: 'added', name: name.trim(), handle: state.handle });
+      onAdded();
+    } catch {
+      setError('Something went wrong, please try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (state.step === 'closed' || state.step === 'checking') {
+    return hasBids ? (
+      <button type="button" className={styles.btn} onClick={() => open(true)} disabled={state.step === 'checking'}>
+        + Add another bidder
+      </button>
+    ) : (
+      <div className={styles.addPrompt}>
+        <span>No bidder list published for {doc}.</span>
+        <button type="button" className={styles.btn} onClick={() => open(false)} disabled={state.step === 'checking'}>
+          + Add bidders
+        </button>
+      </div>
+    );
+  }
+
+  if (state.step === 'signin') {
+    return (
+      <div className={styles.addPrompt} role="status">
+        <span>Sign in to add bidders to {doc}.</span>
+        <span className={styles.addActions}>
+          <button type="button" className={styles.btn} onClick={() => signIn('corteza', { callbackUrl: window.location.href })}>
+            Sign in
+          </button>
+          <button type="button" className={styles.btnQuiet} onClick={() => setState({ step: 'closed' })}>
+            Cancel
+          </button>
+        </span>
+      </div>
+    );
+  }
+
+  if (state.step === 'added') {
+    return (
+      <div className={styles.addPrompt} role="status">
+        <span>
+          Added {displayName(state.name)}. It’s live on this project now, marked as added by {state.handle ?? 'you'}.
+        </span>
+        <button type="button" className={styles.btn} onClick={() => open(true)}>
+          + Add another
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form className={styles.addForm} onSubmit={submit} noValidate>
+      <div className={styles.addHead}>
+        <span>Add a bidder to {doc}</span>
+        <button type="button" className={styles.close} aria-label="Close" onClick={() => setState({ step: 'closed' })}>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+          </svg>
+        </button>
+      </div>
+      <label className={styles.field} htmlFor={`${uid}-name`}>
+        <span className={styles.fieldLabel}>Bidder, as the City writes it</span>
+        <input id={`${uid}-name`} className={styles.input} value={name} onChange={(e) => setName(e.target.value)} placeholder="Company name" maxLength={200} autoComplete="off" required autoFocus />
+      </label>
+      <div className={styles.fieldRow}>
+        <label className={styles.field} htmlFor={`${uid}-outcome`}>
+          <span className={styles.fieldLabel}>Outcome</span>
+          <select id={`${uid}-outcome`} className={styles.input} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
+            {BID_OUTCOMES.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={styles.field} htmlFor={`${uid}-price`}>
+          <span className={styles.fieldLabel}>Price, {(r.currency ?? 'CAD').toUpperCase()}</span>
+          <input id={`${uid}-price`} className={`${styles.input} ${styles.num}`} value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="Not published" autoComplete="off" />
+        </label>
+      </div>
+      <label className={styles.field} htmlFor={`${uid}-source`}>
+        <span className={styles.fieldLabel}>Source</span>
+        <input id={`${uid}-source`} className={styles.input} type="url" value={source} onChange={(e) => setSource(e.target.value)} placeholder="Link to the City document" autoComplete="off" required />
+      </label>
+      <p className={styles.addHint}>
+        Posting as {state.handle ?? 'you'}. It shows right away, marked as added by you, with your source link.
+      </p>
+      {error ? (
+        <p className={styles.addError} role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className={styles.addSend}>
+        <button type="submit" className={styles.primary} disabled={busy || !name.trim() || !source.trim()}>
+          {busy ? 'Publishing…' : 'Publish bidder →'}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Box({ r, heading, projectId, onAdded }: { r: RequestBox; heading: boolean; projectId: string; onAdded: () => void }) {
   const facts = requestFacts(r.bids);
   const n = r.bids.length;
   const [showAll, setShowAll] = useState(false);
@@ -171,6 +350,9 @@ function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
   const open = !folded || showAll;
   const stackFrom = others.slice(0, BUBBLES);
   const rest = Math.max(0, others.length - stackFrom.length);
+  // Members fill in a bidder list only where the City's data has none: an empty request, or one
+  // whose every bid was added by members.
+  const canAdd = r.bids.every((b) => b.memberAdded);
 
   const source = r.sourceLink ? (
     <a className={styles.link} href={r.sourceLink} target="_blank" rel="noopener noreferrer" title={r.docNumber ? `City document ${r.docNumber}` : undefined}>
@@ -191,9 +373,7 @@ function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
       <div className={styles.box}>
         <div className={styles.meta}>{requestMeta(r)}</div>
 
-        {n === 0 ? (
-          <p className={styles.empty}>No bids published for this request.</p>
-        ) : (
+        {n === 0 ? null : (
           <>
             {facts.winners.length > 0 ? <WinnerCard r={r} facts={facts} /> : <p className={styles.empty}>No winner is recorded for this request.</p>}
 
@@ -218,6 +398,8 @@ function Box({ r, heading }: { r: RequestBox; heading: boolean }) {
             ) : null}
           </>
         )}
+        {/* One place in the tree whether or not bids exist yet, so its "Added" message survives the reload. */}
+        {canAdd ? <AddBidders r={r} projectId={projectId} onAdded={onAdded} hasBids={n > 0} /> : null}
 
         <div className={styles.foot}>
           {source}
@@ -274,18 +456,22 @@ export default function Bidding({
   compact?: boolean;
 }) {
   const [requests, setRequests] = useState<RequestBox[] | null>(null);
+  // Bumped after a member adds a bidder, to read the section again with their bid in it.
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
     let live = true;
-    setRequests(null);
+    // A reload keeps the current boxes on screen (and any open form's message) until the new answer comes.
+    if (version === 0) setRequests(null);
     fetch(`/api/bidding?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' })
       .then((r) => (r.ok ? (r.json() as Promise<BiddingResponse>) : null))
-      .then((d) => live && setRequests(d?.requests ?? []))
-      .catch(() => live && setRequests([]));
+      .then((d) => live && (d || version === 0) && setRequests(d?.requests ?? []))
+      .catch(() => live && version === 0 && setRequests([]));
     return () => {
       live = false;
     };
-  }, [projectId]);
+  }, [projectId, version]);
 
   if (!requests || requests.length === 0) return null;
   return (
@@ -294,7 +480,7 @@ export default function Bidding({
         Bidding
       </div>
       <div className={styles.stackBoxes}>
-        {requests.map((r) => (compact ? <CompactBox key={r.id} r={r} projectId={projectId} /> : <Box key={r.id} r={r} heading={requests.length > 1} />))}
+        {requests.map((r) => (compact ? <CompactBox key={r.id} r={r} projectId={projectId} /> : <Box key={r.id} r={r} heading={requests.length > 1} projectId={projectId} onAdded={reload} />))}
       </div>
     </div>
   );

@@ -1,7 +1,9 @@
 import { findAllRecords, findRecords, type FoundRecord, type WriteIdentity } from './corteza-write';
-import { sortRequests, summarize, toRequest, type BiddingSummaryMap, type RequestBox } from './bidding';
+import { creatorLabels } from './creator-label';
+import { MEMBER_BID_TAG, sortRequests, summarize, toRequest, type BidRecord, type BiddingSummaryMap, type RequestBox } from './bidding';
 
-// Server-only reads for the Bidding section. Read-only: no write path here.
+// Server-only reads for the Bidding section. The one write (a member adding a bidder) is in
+// src/app/api/bidding/bids/route.ts.
 // Project -> Procurement Request(s) (Linked_Project) -> Bids (Procurement_Request).
 
 export const PROCUREMENT_REQUEST_MODULE_ID = '413363759466151937';
@@ -19,11 +21,23 @@ export async function getProjectBidding(identity: WriteIdentity, projectId: stri
   const bidSets = await Promise.all(
     prs.map((p) => findAllRecords(identity, BID_MODULE_ID, `Procurement_Request='${p.recordID}'`)),
   );
-  const boxes = prs.map((p, i) => toRequest(p.recordID, p.values, bidSets[i].map(asBid), includeHidden));
+  // Bids a member added through the form say who added them: one handle lookup per person.
+  const labels = await creatorLabels(bidSets.flat().filter(isMemberBid).map((r) => r.createdBy));
+  const boxes = prs.map((p, i) =>
+    toRequest(
+      p.recordID,
+      p.values,
+      bidSets[i].map((r) => (isMemberBid(r) ? { ...asBid(r), memberAdded: true, addedBy: labels.get(r.createdBy) ?? null } : asBid(r))),
+      includeHidden,
+    ),
+  );
   return sortRequests(boxes);
 }
 
-const asBid = (r: FoundRecord) => ({ id: r.recordID, values: r.values });
+const asBid = (r: FoundRecord): BidRecord => ({ id: r.recordID, values: r.values });
+
+/** Added through the project page's form, which tags every bid it creates. */
+const isMemberBid = (r: FoundRecord) => r.meta.via === MEMBER_BID_TAG;
 
 // ---- Card summaries ----
 //

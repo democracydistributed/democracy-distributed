@@ -186,3 +186,77 @@
   .row .trackEmpty { display: none; }
   .row .rAmt { grid-column: 2; min-width: 64px; }
 }
+
+/* ---- Add bidders (members fill in a list the City didn't publish) ---- */
+.addPrompt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 10px;
+  margin: 0 0 8px;
+  padding: 2px 4px 2px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--tm);
+}
+.box > .addPrompt:not(:first-child), .box > .btn { margin-top: 10px; }
+.addActions { display: inline-flex; gap: 12px; }
+.btn:disabled { opacity: 0.6; cursor: default; text-decoration: none; }
+.btnQuiet { composes: btn; color: var(--tm); }
+
+.addForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 8px;
+  padding: 12px 14px 14px;
+  background: var(--bg-card);
+  border: 1px solid rgba(232, 160, 32, 0.35);
+  border-radius: 14px;
+}
+.addHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -6px -8px 0 0; font-size: 14px; color: var(--text); font-weight: 500; }
+.close { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 8px; color: var(--tm); cursor: pointer; }
+.close:hover { color: var(--text); }
+.field { display: block; min-width: 0; }
+.fieldRow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.fieldLabel { display: block; margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--tm); }
+.input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 11px;
+  font: inherit;
+  font-size: 16px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.input::placeholder { color: var(--tm); opacity: 0.8; }
+.input:focus-visible, .close:focus-visible, .primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.addHint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--tm); }
+.addError { margin: 0; font-size: 13px; line-height: 1.45; color: var(--red); }
+.addSend { display: flex; justify-content: flex-end; }
+.primary {
+  min-height: 44px;
+  padding: 0 18px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: #0c1428;
+  background: var(--amber);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.primary:disabled { opacity: 0.55; cursor: default; }
+.addedBy { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--tm); font-weight: 400; }
+.addedLink { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.nameChip .addedBy { flex-basis: 100%; margin-top: 0; }
+
+@media (max-width: 480px) {
+  .fieldRow { grid-template-columns: minmax(0, 1fr); }
+}

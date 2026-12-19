@@ -284,6 +284,8 @@ export interface FoundRecord {
   /** Corteza's own answer on whether this identity may change the record. */
   canUpdate: boolean;
   canDelete: boolean;
+  /** Corteza's free-form record meta (API only, never shown in Corteza's own screens). */
+  meta: Record<string, unknown>;
 }
 
 interface RawRecord {
@@ -295,6 +297,7 @@ interface RawRecord {
   values?: RecordValue[];
   canUpdateRecord?: boolean;
   canDeleteRecord?: boolean;
+  meta?: Record<string, unknown> | null;
 }
 
 function toFoundRecord(r: RawRecord): FoundRecord {
@@ -308,6 +311,7 @@ function toFoundRecord(r: RawRecord): FoundRecord {
     updatedAt: r.updatedAt ?? null,
     canUpdate: !!r.canUpdateRecord,
     canDelete: !!r.canDeleteRecord,
+    meta: r.meta && typeof r.meta === 'object' ? r.meta : {},
   };
 }
 
@@ -476,12 +480,13 @@ export async function readRecord(identity: WriteIdentity, moduleId: string, reco
   return Object.fromEntries(((data.response.values ?? []) as { name: string; value: string }[]).map((v) => [v.name, v.value]));
 }
 
-/** Creates a record and returns its ID. Throws with Corteza's own message on failure. */
-export async function createRecord(identity: WriteIdentity, moduleId: string, values: RecordValue[]): Promise<string> {
+/** Creates a record and returns its ID. Throws with Corteza's own message on failure.
+ *  `meta` is Corteza's API-only record meta, e.g. a tag saying where the record came from. */
+export async function createRecord(identity: WriteIdentity, moduleId: string, values: RecordValue[], meta?: Record<string, string>): Promise<string> {
   const res = await fetch(recordUrl(moduleId), {
     method: 'POST',
     headers: { authorization: `Bearer ${identity.token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ values }),
+    body: JSON.stringify(meta ? { values, meta } : { values }),
     cache: 'no-store',
   });
   if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('create');

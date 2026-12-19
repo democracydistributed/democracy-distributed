@@ -17,6 +17,12 @@ export interface BidRow {
   orgId: string | null;
   /** Only ever true for an admin, who is the only person sent hidden bids. */
   hidden: boolean;
+  /** Added by a member through the project page's Add bidders form, not imported from the City's data. */
+  memberAdded: boolean;
+  /** For a member-added bid: the member's public label (handle or member_xxxx), when it could be read. */
+  addedBy: string | null;
+  /** For a member-added bid: the link they gave to the City's document. */
+  source: string | null;
 }
 
 export interface RequestBox {
@@ -36,6 +42,21 @@ export interface RequestBox {
   sourceLink: string | null;
   /** Winners first, then the rest alphabetically. Never sorted by price. */
   bids: BidRow[];
+}
+
+/** What the Add bidders form may set as a bid's outcome. Must match the Bid module's Status options. */
+export const BID_OUTCOMES = ['Bid received', 'Won', 'Not selected', 'Did not meet requirements', 'Disqualified'] as const;
+
+/** The record meta tag the Add bidders form puts on every bid it creates (meta.via). The CSV
+ *  importer tags its bids "import"; bids with neither tag came from older imports. */
+export const MEMBER_BID_TAG = 'member';
+
+/** One bid as read from Corteza, before it becomes a row. */
+export interface BidRecord {
+  id: string;
+  values: Values;
+  memberAdded?: boolean;
+  addedBy?: string | null;
 }
 
 export interface BiddingResponse {
@@ -81,7 +102,8 @@ export function sortBids(rows: BidRow[]): BidRow[] {
   return [...won, ...rest];
 }
 
-export function toBid(id: string, v: Values): BidRow {
+export function toBid(id: string, v: Values, extra: { memberAdded?: boolean; addedBy?: string | null } = {}): BidRow {
+  const memberAdded = !!extra.memberAdded;
   return {
     id,
     // A bid with no name at all is still a bid the City received; say so rather than invent a name.
@@ -90,6 +112,10 @@ export function toBid(id: string, v: Values): BidRow {
     amount: parseAmount(v.Amount),
     orgId: /^\d{1,20}$/.test((v.Organization ?? '').trim()) ? (v.Organization as string).trim() : null,
     hidden: isTrue(v.Hidden),
+    memberAdded,
+    addedBy: memberAdded ? (extra.addedBy ?? null) : null,
+    // The form stores the member's link in Data_Source; imported bids use it for a source name, never shown here.
+    source: memberAdded ? safeUrl(v.Data_Source) : null,
   };
 }
 
@@ -109,13 +135,13 @@ function plainText(html: string | undefined): string | null {
 }
 
 /** Only a web address the City's page could really be. Anything else is dropped, never linked. */
-function safeUrl(v: string | undefined): string | null {
+export function safeUrl(v: string | undefined): string | null {
   const s = (v ?? '').trim();
   return /^https?:\/\/\S+$/i.test(s) ? s : null;
 }
 
-export function toRequest(id: string, v: Values, bidRecords: { id: string; values: Values }[], includeHidden: boolean): RequestBox {
-  const bids = bidRecords.map((b) => toBid(b.id, b.values)).filter((b) => includeHidden || !b.hidden);
+export function toRequest(id: string, v: Values, bidRecords: BidRecord[], includeHidden: boolean): RequestBox {
+  const bids = bidRecords.map((b) => toBid(b.id, b.values, b)).filter((b) => includeHidden || !b.hidden);
   return {
     id,
     type: clean(v.Request_Type),
