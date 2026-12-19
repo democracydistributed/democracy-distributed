@@ -350,9 +350,8 @@ function Box({ r, heading, projectId, onAdded }: { r: RequestBox; heading: boole
   const open = !folded || showAll;
   const stackFrom = others.slice(0, BUBBLES);
   const rest = Math.max(0, others.length - stackFrom.length);
-  // Members fill in a bidder list only where the City's data has none: an empty request, or one
-  // whose every bid was added by members.
-  const canAdd = r.bids.every((b) => b.memberAdded);
+  // Members can add bidders while the request is open, whether or not it already has bids.
+  const canAdd = (r.status ?? '').trim().toLowerCase() === 'open';
 
   const source = r.sourceLink ? (
     <a className={styles.link} href={r.sourceLink} target="_blank" rel="noopener noreferrer" title={r.docNumber ? `City document ${r.docNumber}` : undefined}>
@@ -373,7 +372,7 @@ function Box({ r, heading, projectId, onAdded }: { r: RequestBox; heading: boole
       <div className={styles.box}>
         <div className={styles.meta}>{requestMeta(r)}</div>
 
-        {n === 0 ? null : (
+        {n === 0 ? (canAdd ? null : <p className={styles.empty}>No bids published for this request.</p>) : (
           <>
             {facts.winners.length > 0 ? <WinnerCard r={r} facts={facts} /> : <p className={styles.empty}>No winner is recorded for this request.</p>}
 
