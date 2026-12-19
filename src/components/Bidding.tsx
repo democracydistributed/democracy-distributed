@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { signIn } from 'next-auth/react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
-  BID_OUTCOMES,
   diffAmount,
   displayName,
   formatAmount,
@@ -194,9 +193,9 @@ type AddState =
 function AddBidders({ r, projectId, onAdded, hasBids }: { r: RequestBox; projectId: string; onAdded: () => void; hasBids: boolean }) {
   const [state, setState] = useState<AddState>({ step: 'closed' });
   const [name, setName] = useState('');
-  const [outcome, setOutcome] = useState<string>(BID_OUTCOMES[0]);
   const [price, setPrice] = useState('');
   const [source, setSource] = useState('');
+  const [showSource, setShowSource] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const uid = useId();
@@ -205,14 +204,23 @@ function AddBidders({ r, projectId, onAdded, hasBids }: { r: RequestBox; project
   const open = async (keepSource: boolean) => {
     setError(null);
     setName('');
-    setOutcome(BID_OUTCOMES[0]);
     setPrice('');
-    if (!keepSource) setSource('');
+    if (!keepSource) {
+      setSource('');
+      setShowSource(false);
+    }
     setState({ step: 'checking' });
     const me = await fetch('/api/me?brief=1', { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .catch(() => null);
     setState(me?.ok ? { step: 'form', handle: me.handle ?? null } : { step: 'signin' });
+  };
+
+  // Letters are ignored as they're typed. A paste with other text in it is refused whole rather than
+  // stripped, so "1.5M" can't quietly become 1.5. A trailing "CAD" is just dropped.
+  const typePrice = (v: string) => {
+    const next = v.replace(/\s*CAD\s*$/i, '');
+    if (/^[\d.,$\s]*$/.test(next)) setPrice(next);
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -224,7 +232,7 @@ function AddBidders({ r, projectId, onAdded, hasBids }: { r: RequestBox; project
       const res = await fetch('/api/bidding/bids', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ projectId, requestId: r.id, name, outcome, price, source }),
+        body: JSON.stringify({ projectId, requestId: r.id, name, price, source }),
       });
       const data = await res.json().catch(() => null);
       if (res.status === 401) {
@@ -302,28 +310,19 @@ function AddBidders({ r, projectId, onAdded, hasBids }: { r: RequestBox; project
         <span className={styles.fieldLabel}>Bidder, as the City writes it</span>
         <input id={`${uid}-name`} className={styles.input} value={name} onChange={(e) => setName(e.target.value)} placeholder="Company name" maxLength={200} autoComplete="off" required autoFocus />
       </label>
-      <div className={styles.fieldRow}>
-        <label className={styles.field} htmlFor={`${uid}-outcome`}>
-          <span className={styles.fieldLabel}>Outcome</span>
-          <select id={`${uid}-outcome`} className={styles.input} value={outcome} onChange={(e) => setOutcome(e.target.value)}>
-            {BID_OUTCOMES.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={styles.field} htmlFor={`${uid}-price`}>
-          <span className={styles.fieldLabel}>Price, {(r.currency ?? 'CAD').toUpperCase()}</span>
-          <input id={`${uid}-price`} className={`${styles.input} ${styles.num}`} value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" placeholder="Not published" autoComplete="off" />
-        </label>
-      </div>
-      <label className={styles.field} htmlFor={`${uid}-source`}>
-        <span className={styles.fieldLabel}>Source</span>
-        <input id={`${uid}-source`} className={styles.input} type="url" value={source} onChange={(e) => setSource(e.target.value)} placeholder="Link to the City document" autoComplete="off" required />
+      <label className={styles.field} htmlFor={`${uid}-price`}>
+        <span className={styles.fieldLabel}>Price, {(r.currency ?? 'CAD').toUpperCase()}</span>
+        <input id={`${uid}-price`} className={`${styles.input} ${styles.num}`} value={price} onChange={(e) => typePrice(e.target.value)} inputMode="decimal" placeholder="Not published" autoComplete="off" />
       </label>
+      {showSource || source ? (
+        <input className={styles.input} type="url" aria-label="Source link (optional)" value={source} onChange={(e) => setSource(e.target.value)} placeholder="Source link (optional)" maxLength={1000} autoComplete="off" autoFocus={!source} />
+      ) : (
+        <button type="button" className={`${styles.btnQuiet} ${styles.addSource}`} onClick={() => setShowSource(true)}>
+          + Source link (optional)
+        </button>
+      )}
       <p className={styles.addHint}>
-        Posting as {state.handle ?? 'you'}. It shows right away, marked as added by you, with your source link.
+        Posting as {state.handle ?? 'you'}. It shows right away, marked as added by you.
       </p>
       {error ? (
         <p className={styles.addError} role="alert">
@@ -331,7 +330,7 @@ function AddBidders({ r, projectId, onAdded, hasBids }: { r: RequestBox; project
         </p>
       ) : null}
       <div className={styles.addSend}>
-        <button type="submit" className={styles.primary} disabled={busy || !name.trim() || !source.trim()}>
+        <button type="submit" className={styles.primary} disabled={busy || !name.trim()}>
           {busy ? 'Publishing…' : 'Publish bidder →'}
         </button>
       </div>

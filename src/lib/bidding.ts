@@ -44,9 +44,6 @@ export interface RequestBox {
   bids: BidRow[];
 }
 
-/** What the Add bidders form may set as a bid's outcome. Must match the Bid module's Status options. */
-export const BID_OUTCOMES = ['Bid received', 'Won', 'Not selected', 'Did not meet requirements', 'Disqualified'] as const;
-
 /** The record meta tag the Add bidders form puts on every bid it creates (meta.via). The CSV
  *  importer tags its bids "import"; bids with neither tag came from older imports. */
 export const MEMBER_BID_TAG = 'member';

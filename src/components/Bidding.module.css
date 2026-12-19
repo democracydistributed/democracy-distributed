@@ -221,7 +221,6 @@
 .close { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: none; border: 0; border-radius: 8px; color: var(--tm); cursor: pointer; }
 .close:hover { color: var(--text); }
 .field { display: block; min-width: 0; }
-.fieldRow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .fieldLabel { display: block; margin: 0 0 4px; font-size: 12px; font-weight: 500; color: var(--tm); }
 .input {
   width: 100%;
@@ -239,6 +238,7 @@
 .input:focus-visible, .close:focus-visible, .primary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .addHint { margin: 0; font-size: 12px; line-height: 1.45; color: var(--tm); }
 .addError { margin: 0; font-size: 13px; line-height: 1.45; color: var(--red); }
+.addSource { align-self: flex-start; min-height: 32px; font-size: 13px; }
 .addSend { display: flex; justify-content: flex-end; }
 .primary {
   min-height: 44px;
@@ -256,7 +256,3 @@
 .addedBy { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--tm); font-weight: 400; }
 .addedLink { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .nameChip .addedBy { flex-basis: 100%; margin-top: 0; }
-
-@media (max-width: 480px) {
-  .fieldRow { grid-template-columns: minmax(0, 1fr); }
-}
