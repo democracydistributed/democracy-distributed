@@ -372,11 +372,17 @@ export async function findRecords(
 
 /** Every record matching a query, following Corteza's page cursor so a long list is never
  *  silently cut off. Only use it where the number of matches is naturally small. */
-export async function findAllRecords(identity: WriteIdentity, moduleId: string, query: string, sort?: string): Promise<FoundRecord[]> {
+export async function findAllRecords(
+  identity: WriteIdentity,
+  moduleId: string,
+  query: string,
+  sort?: string,
+  pageSize = 200,
+): Promise<FoundRecord[]> {
   const all: FoundRecord[] = [];
   let pageCursor: string | undefined;
   do {
-    const params: Record<string, string> = { query, limit: '200' };
+    const params: Record<string, string> = { query, limit: String(pageSize) };
     // A cursor already carries the sort order; Corteza refuses the two together.
     if (pageCursor) params.pageCursor = pageCursor;
     else if (sort) params.sort = sort;
