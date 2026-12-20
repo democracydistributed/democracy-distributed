@@ -20,7 +20,7 @@ export const ITEM_MODULE_ID = '404424858832076801';
 const ID = /^\d{1,20}$/;
 
 /** Records per request while paging. Corteza follows a cursor, so nothing is ever cut off. */
-const PAGE_SIZE = 500;
+const PAGE_SIZE = 1000;
 
 /** Item IDs per lookup, so the query string stays a sensible length. */
 const ITEM_IDS_PER_QUERY = 100;
