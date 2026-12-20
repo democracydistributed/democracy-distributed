@@ -1,0 +1,123 @@
+// Sitemap building blocks, shared by /sitemap.xml (the index) and
+// /sitemaps/[file] (the files it lists).
+//
+// Why it is built this way (Dec 2026 outage): the old single sitemap.ts called
+// /orgs and then /items and /projects for every org at the same moment, about
+// 1,000 gateway calls at once. Each time a crawler asked for it, Corteza's
+// database ran out of connections and the whole site hung for minutes.
+//
+// Now:
+// - /sitemap.xml is a fixed list of files and makes no data calls, so builds
+//   and deploys never touch the gateway for it.
+// - Each listed file is built only when first requested, then kept for a day.
+// - The gateway data it uses is cached for a day too, whatever
+//   GATEWAY_CACHE_ENABLED says, so /orgs is fetched about once a day.
+// - Records are fetched a couple of orgs at a time, never all at once.
+// - Any failed call fails the whole file, so a short list is never saved.
+//   Next keeps serving the last good copy and tries again on a later request.
+import { SITE_URL } from './site';
+import type { ItemsResponse, OrgsResponse, ProjectsResponse } from './types';
+
+const GATEWAY = 'https://app.democracydistributed.com/api/gateway';
+
+/** How long a sitemap file and its gateway data are kept, in seconds (1 day). */
+export const SITEMAP_REVALIDATE_SECONDS = 86400;
+
+/** Orgs' items and projects are split across this many files. */
+export const RECORD_FILE_COUNT = 20;
+
+/** How many orgs' records one file fetches at the same time. */
+const ORGS_AT_A_TIME = 2;
+
+export const ORGS_FILE = 'orgs.xml';
+
+export function recordFileName(n: number): string {
+  return `records-${n}.xml`;
+}
+
+/** Every file the index lists, in order. */
+export function sitemapFileNames(): string[] {
+  return [ORGS_FILE, ...Array.from({ length: RECORD_FILE_COUNT }, (_, n) => recordFileName(n))];
+}
+
+/** Gateway GET, cached for a day in Next's data cache. Throws on any failure. */
+async function gatewayGet<T>(path: string): Promise<T> {
+  const res = await fetch(`${GATEWAY}${path}`, {
+    next: { revalidate: SITEMAP_REVALIDATE_SECONDS, tags: ['sitemap'] },
+  });
+  if (!res.ok) throw new Error(`Gateway ${path} answered HTTP ${res.status}`);
+  const raw = await res.json();
+  return (typeof raw === 'string' ? JSON.parse(raw) : raw) as T;
+}
+
+/** All org IDs from /orgs, in the order the gateway returns them. */
+export async function fetchSitemapOrgIds(): Promise<string[]> {
+  const data = await gatewayGet<OrgsResponse | OrgsResponse['orgs']>('/orgs');
+  const orgs = Array.isArray(data) ? data : data?.orgs;
+  if (!Array.isArray(orgs)) throw new Error('Gateway /orgs: unexpected response shape');
+  return orgs.map((o) => o.orgId || o.id).filter((id): id is string => Boolean(id));
+}
+
+/** Item and project page URLs for one org. */
+async function recordUrlsForOrg(orgId: string): Promise<string[]> {
+  const q = `?orgId=${encodeURIComponent(orgId)}`;
+  // One org at a time per slot: items first, then projects, so each slot holds
+  // at most one gateway call.
+  const items = await gatewayGet<ItemsResponse>(`/items${q}`);
+  const projects = await gatewayGet<ProjectsResponse>(`/projects${q}`);
+  if (!Array.isArray(items?.items)) throw new Error(`Gateway /items${q}: unexpected response shape`);
+  if (!Array.isArray(projects?.projects)) throw new Error(`Gateway /projects${q}: unexpected response shape`);
+  return [
+    ...items.items.filter((i) => i.itemId).map((i) => `${SITE_URL}/item/${i.itemId}`),
+    ...projects.projects.filter((p) => p.projectId).map((p) => `${SITE_URL}/project/${p.projectId}`),
+  ];
+}
+
+/** Runs fn over values with at most `limit` running at once; keeps input order. */
+async function mapLimited<T, R>(values: T[], limit: number, fn: (v: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(values.length);
+  let next = 0;
+  async function worker() {
+    while (next < values.length) {
+      const i = next++;
+      results[i] = await fn(values[i]);
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, values.length) }, worker));
+  return results;
+}
+
+/** Item and project URLs for the orgs that belong in records file n. */
+export async function recordUrlsForFile(n: number): Promise<string[]> {
+  const orgIds = await fetchSitemapOrgIds();
+  // Every RECORD_FILE_COUNT-th org, so each file gets a similar share.
+  const mine = orgIds.filter((_, i) => i % RECORD_FILE_COUNT === n);
+  const perOrg = await mapLimited(mine, ORGS_AT_A_TIME, recordUrlsForOrg);
+  return perOrg.flat();
+}
+
+export async function orgUrls(): Promise<string[]> {
+  const orgIds = await fetchSitemapOrgIds();
+  return orgIds.map((id) => `${SITE_URL}/org/${id}`);
+}
+
+function escapeXml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function urlsetXml(urls: string[]): string {
+  const body = urls.map((u) => `  <url><loc>${escapeXml(u)}</loc></url>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
+}
+
+export function sitemapIndexXml(fileUrls: string[]): string {
+  const body = fileUrls.map((u) => `  <sitemap><loc>${escapeXml(u)}</loc></sitemap>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</sitemapindex>\n`;
+}
+
+export const XML_HEADERS = { 'Content-Type': 'application/xml; charset=utf-8' };
