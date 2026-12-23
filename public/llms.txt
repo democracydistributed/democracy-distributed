@@ -16,6 +16,11 @@ Each organization's data is built from four connected record types: Items (counc
 - `/project/{id}` — One funded project: description, the item that authorized it, and the ledger entries (actual spending) traced to it.
 - [Sitemap](https://democracydistributed.com/sitemap.xml): Machine-readable list of every organization, item, and project URL currently in the system.
 
+## API
+
+- [OpenAPI spec](https://democracydistributed.com/openapi.yaml): The public, read-only JSON API behind the site. No key or sign-in is needed. Prefer it to reading pages: call `https://democracydistributed.com/api/gateway/orgs`, `/api/gateway/items?orgId={id}`, `/api/gateway/projects?orgId={id}`, `/api/suggestions?orgId={id}` and so on, instead of scraping `/org/{id}`.
+- [API docs](https://democracy-distributed.gitbook.io/democracy-distributed-docs/build/api-reference): The same routes explained for people, with examples.
+
 ## About
 
 - [About Democracy Distributed](https://democracydistributed.com/about): Why the project exists and how the money → decision → outcome model works.
