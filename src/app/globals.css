@@ -622,6 +622,8 @@ html.light .fin-empty-card { box-shadow:0 18px 50px rgba(15,26,48,.14); }
 .pj-chip-add:hover, .pj-chip-add:focus-visible { color:var(--text); border-color:var(--accent); }
 .pj-toolbar { display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
 .pj-toolbar .items-search { flex:1 1 220px; }
+/* Phones: keep Sort beside the search box, as on Decisions; the search box gives up the width. */
+@media (max-width:767px) { .pj-toolbar-projects { flex-wrap:nowrap; } .pj-toolbar-projects .items-search { flex:1 1 0; min-width:0; } }
 .pj-sort { display:inline-flex; align-items:center; gap:8px; font-family:'DM Mono',monospace; font-size:12px; letter-spacing:.08em; text-transform:uppercase; color:var(--tm); }
 .pj-sort select { background:var(--bg-card); color:var(--text); border:1px solid var(--border); border-radius:4px; padding:8px 10px; font-family:'DM Sans',sans-serif; font-size:14px; letter-spacing:0; text-transform:none; cursor:pointer; }
 .pj-sort select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
