@@ -655,11 +655,11 @@ export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId
           </button>
         ))}
       </div>
-      <div className="pj-toolbar">
+      <div className="pj-toolbar pj-toolbar-projects">
         <input
           className="items-search"
           type="search"
-          placeholder="Search projects and tasks"
+          placeholder="Search projects"
           aria-label="Search projects and tasks"
           value={query}
           onChange={(e) => {
