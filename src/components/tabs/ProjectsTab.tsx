@@ -5,19 +5,24 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { fetchProjects } from '@/lib/api';
 import type { Formatter } from '@/lib/format';
-import { clampWords, fmtMonthYear, fmtProjectDate, htmlToText, stripHtml } from '@/lib/text';
+import { clampWords, fmtProjectDate, htmlToText, stripHtml } from '@/lib/text';
 import type { Project, ProjectTask, ProjectsResponse } from '@/lib/types';
-import Bidding, { CardChips, useBiddingSummaries } from '../Bidding';
+import Bidding, { useBiddingSummaries } from '../Bidding';
 import Comments from '../Comments';
+import FilterChips from '../FilterChips';
 import PanelMetaRow, { PanelTag } from '../PanelMetaRow';
+import { StartDate, awardedAmount } from '../ProjectFacts';
 import TraceBubble from '../TraceBubble';
 
 const PAGE = 25;
 const UNSPECIFIED = 'unspecified';
+/** Marks a chip key as a department, so it can never collide with a domain of the same name. */
+const DEPT = 'dept:';
 
 // Consistent colour per domain; unknown domains fall back to muted.
 // Colours live in globals.css (--dom-*) so light mode gets contrast-safe values.
-const domainColor = (k: string) => `var(--dom-${k}, var(--tm))`;
+// Departments all share one colour.
+const domainColor = (k: string) => (k.startsWith(DEPT) ? 'var(--dom-engineering)' : `var(--dom-${k}, var(--tm))`);
 
 type PreparedTask = ProjectTask & {
   key: string;
@@ -32,7 +37,7 @@ type PreparedProject = Project & {
   closed: boolean;
   backlog: boolean;
   createdMs: number;
-  dueMs: number;
+  startMs: number;
   taskCount: number;
   haystack: string;
 };
@@ -46,11 +51,10 @@ const VIEWS: { id: View; label: string }[] = [
   { id: 'closed', label: 'Closed' },
 ];
 
-type SortKey = 'newest' | 'oldest' | 'due' | 'name';
+type SortKey = 'start' | 'newest' | 'name';
 const SORTS: { id: SortKey; label: string }[] = [
+  { id: 'start', label: 'Start date' },
   { id: 'newest', label: 'Recently added' },
-  { id: 'oldest', label: 'Oldest first' },
-  { id: 'due', label: 'Due soonest' },
   { id: 'name', label: 'Name A–Z' },
 ];
 const ms = (d: string | null | undefined) => {
@@ -70,7 +74,9 @@ const isFinished = (status: string | null | undefined) =>
   ['done', 'cancelled', 'canceled'].includes((status ?? '').trim().toLowerCase());
 
 const taskDomainKey = (d: string | null | undefined) => (d ? d.trim().toLowerCase() : '') || UNSPECIFIED;
-const domainLabel = (key: string) => (key === UNSPECIFIED ? 'No domain' : key.charAt(0).toUpperCase() + key.slice(1));
+/** Department names are shown exactly as stored; domain names are capitalised. */
+const domainLabel = (key: string, noneLabel = 'No domain') =>
+  key.startsWith(DEPT) ? key.slice(DEPT.length) : key === UNSPECIFIED ? noneLabel : key.charAt(0).toUpperCase() + key.slice(1);
 
 /** Parse descriptions once on load, not on every render. */
 function prepare(projects: Project[]): PreparedProject[] {
@@ -94,11 +100,14 @@ function prepare(projects: Project[]): PreparedProject[] {
       closed: CLOSED_STATUSES.has((p.status ?? '').trim().toLowerCase()),
       backlog: (p.status ?? '').trim().toLowerCase() === 'backlog',
       createdMs: ms(p.createdAt),
-      dueMs: ms(p.dueDate),
-      haystack: [p.name, desc, p.domain, ...preparedTasks.map((t) => t.title)].join(' ').toLowerCase(),
+      startMs: ms(p.startDate),
+      haystack: [p.name, desc, p.domain, p.departmentName, ...preparedTasks.map((t) => t.title)].join(' ').toLowerCase(),
       taskCount: preparedTasks.length,
-      // Shown tasks drive the domain when there are any; otherwise fall back to the project's own domain.
-      domainKeys: preparedTasks.length
+      // A department replaces the domains at project level. Otherwise shown tasks drive the domain
+      // when there are any, falling back to the project's own domain.
+      domainKeys: p.departmentName
+        ? [DEPT + p.departmentName]
+        : preparedTasks.length
         ? [...new Set(preparedTasks.map((t) => t.key))]
         : p.domain && p.domain.trim()
           ? [taskDomainKey(p.domain)]
@@ -314,7 +323,7 @@ function ProjectPanel({
   if (!p) return null;
 
   const c = p.counts;
-  const added = fmtProjectDate(p.createdAt);
+  const awarded = isCommunity ? null : awardedAmount(p.financialReward, p.currency);
   const projNo = p.projectNumber?.trim();
   const paras = p.desc ? htmlToText(p.description).split('\n').filter(Boolean) : [];
   const domains = p.domainKeys.filter((k) => k !== UNSPECIFIED);
@@ -364,7 +373,7 @@ function ProjectPanel({
           </h3>
           <PanelMetaRow
             person={isCommunity && p.author ? { name: p.author } : null}
-            date={added}
+            date={p.startDate ? <StartDate date={p.startDate} /> : null}
             status={p.status}
             statusClass={p.status ? statusClass(p.status) : undefined}
             number={projNo ? `#${projNo}` : null}
@@ -376,6 +385,12 @@ function ProjectPanel({
             ))}
           </PanelMetaRow>
 
+          {awarded ? (
+            <div className="pj-panel-award">
+              <div className="pj-award-amt">{awarded.full}</div>
+              <div className="pj-award-lbl">Awarded amount</div>
+            </div>
+          ) : null}
 
           <div className="pj-lbl" style={{ marginBottom: 10 }}>
             Description
@@ -505,7 +520,7 @@ export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId
   const [visible, setVisible] = useState(PAGE);
   const [domain, setDomain] = useState<string | null>(null);
   const [view, setView] = useState<View>('open');
-  const [sort, setSort] = useState<SortKey>('newest');
+  const [sort, setSort] = useState<SortKey>('start');
   const [query, setQuery] = useState('');
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const closePanel = useCallback(() => setOpenIdx(null), []);
@@ -544,26 +559,35 @@ export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId
   const chips = useMemo(() => {
     const m = new Map<string, number>();
     for (const p of base) for (const k of new Set(p.domainKeys)) m.set(k, (m.get(k) ?? 0) + 1);
-    return [...m.entries()].sort((a, b) => Number(a[0] === UNSPECIFIED) - Number(b[0] === UNSPECIFIED));
+    // Most projects first; "No department" / "No domain" always last.
+    return [...m.entries()].sort(
+      (a, b) =>
+        Number(a[0] === UNSPECIFIED) - Number(b[0] === UNSPECIFIED) || b[1] - a[1] || domainLabel(a[0]).localeCompare(domainLabel(b[0])),
+    );
   }, [base]);
+  const filterChips = useMemo(
+    () => chips.map(([key, count]) => ({ key, count, label: domainLabel(key, isCommunity ? 'No domain' : 'No department') })),
+    [chips, isCommunity],
+  );
 
   const filtered = useMemo(() => {
     // Missing dates always sink to the bottom, whichever direction is chosen.
     const cmpDate = (a: number, b: number, dir: 1 | -1) =>
       Number.isNaN(a) ? (Number.isNaN(b) ? 0 : 1) : Number.isNaN(b) ? -1 : (a - b) * dir;
+    // Projects without a start date follow the dated ones, most recently added first.
     const sorter = (a: PreparedProject, b: PreparedProject) =>
-      sort === 'newest'
-        ? cmpDate(a.createdMs, b.createdMs, -1)
-        : sort === 'oldest'
-          ? cmpDate(a.createdMs, b.createdMs, 1)
-          : sort === 'due'
-            ? cmpDate(a.dueMs, b.dueMs, 1)
-            : (a.name ?? '').localeCompare(b.name ?? '');
+      sort === 'start'
+        ? cmpDate(a.startMs, b.startMs, -1) || cmpDate(a.createdMs, b.createdMs, -1)
+        : sort === 'newest'
+          ? cmpDate(a.createdMs, b.createdMs, -1)
+          : (a.name ?? '').localeCompare(b.name ?? '');
     const list = domain ? narrowToDomain(base, domain) : base;
     return [...list].sort(sorter);
   }, [base, domain, sort]);
 
   function narrowToDomain(base: PreparedProject[], domain: string) {
+    // A department is a property of the whole project, so its tasks stay as they are.
+    if (domain.startsWith(DEPT)) return base.filter((p) => p.domainKeys.includes(domain));
     return base
       .filter((p) => p.domainKeys.includes(domain))
       .map((p) => ({
@@ -662,31 +686,16 @@ export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId
         </label>
       </div>
       {chips.length > 0 ? (
-        <div className="pj-chips" role="group" aria-label="Filter by domain">
-          <button
-            className={'pj-chip' + (domain === null ? ' on' : '')}
-            aria-pressed={domain === null}
-            onClick={() => {
-              setDomain(null);
-              setVisible(PAGE);
-            }}
-          >
-            All <span className="pj-chip-n">{base.length}</span>
-          </button>
-          {chips.map(([k, n]) => (
-            <button
-              key={k}
-              className={'pj-chip' + (domain === k ? ' on' : '')}
-              aria-pressed={domain === k}
-              onClick={() => {
-                setDomain(domain === k ? null : k);
-                setVisible(PAGE);
-              }}
-            >
-              {domainLabel(k)} <span className="pj-chip-n">{n}</span>
-            </button>
-          ))}
-        </div>
+        <FilterChips
+          label={isCommunity ? 'Filter by domain' : 'Filter by department or domain'}
+          total={base.length}
+          chips={filterChips}
+          selected={domain}
+          onSelect={(k) => {
+            setDomain(k);
+            setVisible(PAGE);
+          }}
+        />
       ) : null}
       {partial ? (
         <div className="pj-note">
@@ -700,8 +709,9 @@ export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId
           </div>
         ) : null}
         {shown.map((p, i) => {
-          const dueStr = fmtProjectDate(p.dueDate);
-          const addedStr = fmtMonthYear(p.createdAt);
+          const awarded = isCommunity ? null : awardedAmount(p.financialReward, p.currency);
+          const tags = p.domainKeys.filter((k) => k !== UNSPECIFIED);
+          const bids = p.projectId ? bidSummaries[p.projectId]?.bidCount : undefined;
           const projNo = p.projectNumber?.trim();
           const c = p.counts;
           const hasProgress = !!c && c.total > 0;
@@ -751,40 +761,50 @@ export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId
                       {p.name || '(Untitled)'}
                     </span>
                   )}
-                  <div className="pj-meta">
-                    {addedStr ? <span>Added {addedStr}</span> : null}
-                    {dueStr ? <span>Due {dueStr}</span> : null}
-                    {projNo ? <span>#{projNo}</span> : null}
-                    {p.domainKeys.filter((k) => k !== UNSPECIFIED).map((k) => (
-                      <DomainTag key={k} k={k} />
-                    ))}
-                  </div>
+                  {tags.length ? (
+                    <div className="pj-meta pj-tags">
+                      {tags.map((k) => (
+                        <DomainTag key={k} k={k} />
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
-                {p.status ? <span className={'pj-status ' + statusClass(p.status)}>{p.status}</span> : null}
+                {awarded ? (
+                  <div className="pj-award">
+                    <div className="pj-award-amt">{awarded.short}</div>
+                    <div className="pj-award-lbl">Awarded</div>
+                  </div>
+                ) : null}
               </div>
               {p.desc ? <div className="proj-desc">{p.desc}</div> : null}
-              {p.projectId && bidSummaries[p.projectId] ? (
-                <CardChips summary={bidSummaries[p.projectId]} />
-              ) : null}
+              <div className="pj-foot">
+                {p.status ? <span className={'pj-status pj-foot-status ' + statusClass(p.status)}>{p.status}</span> : null}
+                <StartDate date={p.startDate} />
+                {bids ? (
+                  <span className="pj-start">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                      <circle cx="9" cy="7" r="4" />
+                    </svg>
+                    {bids} {bids === 1 ? 'bid' : 'bids'}
+                  </span>
+                ) : null}
+                {projNo ? <span>#{projNo}</span> : null}
+                {hasProgress ? (
+                  <span className="pj-foot-tasks">
+                    {c.total} {c.total === 1 ? 'task' : 'tasks'} · {c.done} done
+                    {taskHits > 0 ? ` · matches ${taskHits} ${taskHits === 1 ? 'task' : 'tasks'}` : ''}
+                  </span>
+                ) : null}
+              </div>
               {hasProgress ? (
-                <div className="pj-prog">
-                  <div className="proj-pl">
-                    <span>
-                      {c.total} {c.total === 1 ? 'task' : 'tasks'} · {c.done} done
-                      {taskHits > 0 ? ` · matches ${taskHits} ${taskHits === 1 ? 'task' : 'tasks'}` : ''}
-                    </span>
-                    <span className="pj-chev" aria-hidden="true">
-                      ›
-                    </span>
-                  </div>
-                  <div className="proj-track">
-                    <div
-                      className="proj-fill"
-                      style={{
-                        width: `${Math.min(100, Math.round((c.done / c.total) * 100))}%`,
-                      }}
-                    />
-                  </div>
+                <div className="proj-track">
+                  <div
+                    className="proj-fill"
+                    style={{
+                      width: `${Math.min(100, Math.round((c.done / c.total) * 100))}%`,
+                    }}
+                  />
                 </div>
               ) : null}
             </div>

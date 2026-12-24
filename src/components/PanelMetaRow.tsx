@@ -18,7 +18,7 @@ export default function PanelMetaRow({
   /** Who wrote it: a handle (linked to their profile), anon_xxxxxx or member_xxxx (not linked).
    *  Suggestions, proposals and projects all pass one; null when the record has no creator. */
   person?: { name: string; anonymous?: boolean } | null;
-  date?: string | null;
+  date?: ReactNode;
   /** Shown as the same coloured pill the list cards use. */
   status?: string | null;
   /** The pill's colour class: prog, todo, back, done or off (see .pj-status in globals.css). */
