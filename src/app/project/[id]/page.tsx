@@ -3,10 +3,12 @@ import Link from 'next/link';
 import Nav from '@/components/Nav';
 import Bidding from '@/components/Bidding';
 import Comments from '@/components/Comments';
+import { StartDate, awardedAmount } from '@/components/ProjectFacts';
 import Footer from '@/components/Footer';
 import TraceWheel, { type TraceLink } from '@/components/TraceWheel';
 import { fetchOrgServer, fetchProjectServer } from '@/lib/server-api';
 import { getAnonymousToken, readRecord } from '@/lib/corteza-write';
+import { DEPARTMENT_MODULE_ID } from '@/lib/suggestion-departments';
 import { fmtItemDate, stripHtml } from '@/lib/text';
 import styles from '@/components/ItemRecord.module.css';
 
@@ -43,17 +45,24 @@ export default async function ProjectPage({ params }: { params: { id: string } }
     );
   }
 
-  // The gateway doesn't say which organization owns the project, so read it from the record.
-  // Public read as the anonymous account; any failure just means no back link.
-  const orgId = await readRecord({ kind: 'anonymous', token: await getAnonymousToken() }, PROJECT_MODULE_ID, params.id)
-    .then((v) => (v?.Organization && /^\d{1,20}$/.test(v.Organization) ? v.Organization : ''))
-    .catch(() => '');
+  // The gateway doesn't say which organization owns the project, or give its department or start
+  // date, so those are read from the record. Public read as the anonymous account; a failure just
+  // leaves them off the page.
+  const who = { kind: 'anonymous' as const, token: await getAnonymousToken() };
+  const record = await readRecord(who, PROJECT_MODULE_ID, params.id).catch(() => null);
+  const orgId = record?.Organization && /^\d{1,20}$/.test(record.Organization) ? record.Organization : '';
+  const department = record?.Department
+    ? await readRecord(who, DEPARTMENT_MODULE_ID, record.Department)
+        .then((d) => d?.Department_Name || null)
+        .catch(() => null)
+    : null;
   const org = orgId ? await fetchOrgServer(orgId).catch(() => null) : null;
   const isCommunity = org?.type === 'Community Group' || org?.type === 'DD Government';
   const orgHref = orgId ? `/org/${encodeURIComponent(orgId)}` : null;
 
   const summary = stripHtml(data.description);
-  const due = fmtItemDate(data.dueDate);
+  // Awarded amounts are for government orgs only, so an org that couldn't be read shows none.
+  const awarded = org && !isCommunity ? awardedAmount(record?.Financial_Reward, record?.Currency) : null;
   const item = data.authorizingItem;
   const ledger = data.ledgerEntries || [];
 
@@ -87,12 +96,27 @@ export default async function ProjectPage({ params }: { params: { id: string } }
         ) : null}
 
         {/* Identity — all live from the Project record */}
-        <div className={styles.headMeta}>
-          {data.status ? <span className="tag tag-teal">{data.status}</span> : null}
-          {data.priority ? <span className="tag tag-amber">{data.priority} priority</span> : null}
+        <div className="proj-hd">
+          <div>
+            <h1 className={styles.title}>{data.name || 'Untitled project'}</h1>
+            {department ? (
+              <span className="pj-dom pj-page-dept" style={{ color: 'var(--dom-engineering)' }}>
+                {department}
+              </span>
+            ) : null}
+          </div>
+          {awarded ? (
+            <div className="pj-award pj-page-award">
+              <div className="pj-award-amt">{awarded.full}</div>
+              <div className="pj-award-lbl">Awarded amount</div>
+            </div>
+          ) : null}
         </div>
-        <h1 className={styles.title}>{data.name || 'Untitled project'}</h1>
-        {due ? <div className={styles.subDate}>Due {due}</div> : null}
+        <div className="pj-foot pj-page-facts">
+          {data.status ? <span className="pj-status pj-foot-status">{data.status}</span> : null}
+          <StartDate date={record?.Start_Date} />
+          {data.priority ? <span>{data.priority} priority</span> : null}
+        </div>
 
         {/* Description — Project.Description */}
         {summary ? (

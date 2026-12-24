@@ -171,7 +171,14 @@ export interface Project {
   name?: string;
   status?: string;
   dueDate?: string;
-  financialReward?: number | null;
+  /** Date only, e.g. "2024-05-01". */
+  startDate?: string | null;
+  /** The number as Corteza stores it, so usually a string. */
+  financialReward?: string | number | null;
+  currency?: string | null;
+  /** The Department record the project belongs to, and its name as stored. */
+  departmentId?: string | null;
+  departmentName?: string | null;
   description?: string | null;
   /** Project-level domain; used for filtering only when the project has no public tasks. */
   domain?: string | null;

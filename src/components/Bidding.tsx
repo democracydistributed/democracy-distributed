@@ -14,7 +14,6 @@ import {
   shortAmount,
   type BidRow,
   type BiddingResponse,
-  type BiddingSummary,
   type BiddingSummaryMap,
   type RequestBox,
   type RequestFacts,
@@ -484,27 +483,7 @@ export default function Bidding({
   );
 }
 
-/** The two quiet chips on a project card: who won, and how many bids. No money on cards. */
-export function CardChips({ summary }: { summary: BiddingSummary }) {
-  return (
-    <div className={styles.cardChips}>
-      {summary.winner ? (
-        <span className={`${styles.cardChip} ${styles.cardChipWin}`} title={summary.winner}>
-          <AwardIcon size={13} />
-          <span className={styles.cardChipText}>
-            {displayName(summary.winner)}
-            {summary.moreWinners > 0 ? ` +${summary.moreWinners}` : ''}
-          </span>
-        </span>
-      ) : null}
-      <span className={styles.cardChip}>
-        {summary.bidCount} {summary.bidCount === 1 ? 'bid' : 'bids'}
-      </span>
-    </div>
-  );
-}
-
-/** One request for every project at once, for the card chips. Quiet on failure: no chips. */
+/** One request for every project at once, for the bid count on each card. Quiet on failure: no counts. */
 export function useBiddingSummaries(): BiddingSummaryMap {
   const [map, setMap] = useState<BiddingSummaryMap>({});
   useEffect(() => {

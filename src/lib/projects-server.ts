@@ -1,4 +1,5 @@
 import { findAllRecords, getAnonymousToken, type FoundRecord, type WriteIdentity } from './corteza-write';
+import { DEPARTMENT_MODULE_ID } from './suggestion-departments';
 import type { Project, ProjectsResponse, ProjectTask } from './types';
 
 // Server-only. An org's projects for the Projects tab and the sitemap, read straight from
@@ -10,8 +11,8 @@ import type { Project, ProjectsResponse, ProjectTask } from './types';
 // JavaScript step, and saved each run (about 1 MB) to automation_sessions. Here the same
 // reads are reshaped in Node, which takes milliseconds, and nothing is saved.
 //
-// The response has exactly the shape the workflow returned, so the Projects tab doesn't
-// change. Only the fields listed below go out, whatever else the records hold.
+// The response keeps the shape the workflow returned, plus each project's department and start
+// date. Only the fields listed below go out, whatever else the records hold.
 
 export const PROJECT_MODULE_ID = '400783829086568449';
 export const JOB_MODULE_ID = '394663301000200193';
@@ -50,11 +51,14 @@ export async function loadOrgProjects(orgId: string, identity?: WriteIdentity): 
   const who: WriteIdentity = identity ?? { kind: 'anonymous', token: await getAnonymousToken() };
   const byOrg = `Organization = '${orgId}'`;
 
-  // Projects and Jobs don't depend on each other, so they are read at the same time.
-  const [projectRecords, jobRecords] = await Promise.all([
+  // Projects, Jobs and Departments don't depend on each other, so they are read at the same time.
+  // Departments: every one the org has, inactive ones too, since older projects can point to them.
+  const [projectRecords, jobRecords, departmentRecords] = await Promise.all([
     findAllRecords(who, PROJECT_MODULE_ID, byOrg, undefined, PAGE_SIZE),
     findAllRecords(who, JOB_MODULE_ID, byOrg, undefined, PAGE_SIZE),
+    findAllRecords(who, DEPARTMENT_MODULE_ID, byOrg, undefined, PAGE_SIZE),
   ]);
+  const departmentNames = new Map(departmentRecords.map((d) => [d.recordID, field(d, 'Department_Name')]));
 
   // The Items the projects point to, for the item number and subject on each card.
   const itemIds = [...new Set(projectRecords.map((p) => field(p, 'Item')).filter((id): id is string => !!id && ID.test(id)))];
@@ -117,12 +121,16 @@ export async function loadOrgProjects(orgId: string, identity?: WriteIdentity): 
     const currency = field(p, 'Currency');
     const itemRef = field(p, 'Item');
     const item = itemRef ? itemById.get(itemRef) : undefined;
+    const departmentId = field(p, 'Department');
     return {
       projectId: p.recordID,
       name: field(p, 'Project_Name'),
       description: field(p, 'Description'),
       domain: field(p, 'Domain'),
+      departmentId,
+      departmentName: departmentId ? (departmentNames.get(departmentId) ?? null) : null,
       status: normStatus(field(p, 'Status')),
+      startDate: field(p, 'Start_Date'),
       dueDate: field(p, 'Due_Date'),
       priority: field(p, 'Priority'),
       financialReward: field(p, 'Financial_Reward'),

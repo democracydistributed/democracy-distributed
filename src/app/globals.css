@@ -567,6 +567,14 @@ html.light .fin-empty-card { box-shadow:0 18px 50px rgba(15,26,48,.14); }
 @media (max-width:600px) { .fin-empty { min-height:0; } .fin-empty-bg { display:none; } .fin-empty-wrap { padding:16px 12px; } .fin-empty-card { padding:24px 20px; box-shadow:none; } }
 
 /* ── Projects tab: domain chips, progress, nested tasks ── */
+.pj-chips-wrap { position:relative; }
+.pj-chips-measure { position:absolute; top:0; left:0; right:0; height:0; overflow:hidden; display:flex; visibility:hidden; }
+.pj-chips-measure > * { flex:none; }
+.pj-more { position:relative; display:inline-flex; }
+.pj-more-menu.from-left { left:0; right:auto; }
+.pj-more-menu { position:absolute; top:calc(100% + 6px); right:0; z-index:30; width:max-content; min-width:220px; max-width:min(360px, 80vw); max-height:320px; overflow-y:auto; scrollbar-width:thin; scrollbar-color:var(--bhi) transparent;padding:4px; background:var(--bg-card); border:1px solid var(--bhi); border-radius:8px; box-shadow:0 10px 30px rgba(0,0,0,.25); }
+.pj-more-menu button { display:flex; justify-content:space-between; align-items:baseline; gap:16px; width:100%; padding:7px 10px; border:0; border-radius:5px; background:none; color:var(--text); font-family:'DM Sans',sans-serif; font-size:14px; text-align:left; cursor:pointer; }
+.pj-more-menu button:hover, .pj-more-menu button:focus-visible { background:var(--cdim); }
 .pj-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:16px; }
 .pj-chip { display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border-radius:16px; border:1px solid var(--border); background:var(--cdim); color:var(--text); font-family:'DM Sans',sans-serif; font-size:14px; cursor:pointer; white-space:nowrap; transition:all .15s; }
 .pj-chip:hover { border-color:var(--accent); }
@@ -619,6 +627,33 @@ html.light .fin-empty-card { box-shadow:0 18px 50px rgba(15,26,48,.14); }
 .pj-sort select:focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
 .pj-meta { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:center; margin-top:3px; font-family:'DM Mono',monospace; font-size:12px; color:var(--tm); }
 .pj-status.back { color:var(--tm); background:transparent; border-style:dashed; }
+/* Project card: tags under the title, awarded amount top right, the small facts along the bottom. */
+.proj-hd > div:first-child { min-width:0; }
+.pj-tags { margin-top:8px; }
+.pj-award { flex:none; text-align:right; }
+.pj-award-amt { font-family:'Playfair Display',serif; font-size:28px; font-weight:900; line-height:1.1; color:var(--amber-text, var(--amber)); white-space:nowrap; }
+.pj-award-lbl { font-family:'DM Mono',monospace; font-size:11px; color:var(--tm); }
+.pj-panel-award { margin:0 0 20px; }
+.pj-panel-award .pj-award-amt { font-size:34px; }
+.pj-foot { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; border-top:1px solid var(--border); margin-top:10px; padding-top:10px; font-family:'DM Mono',monospace; font-size:12px; color:var(--tm); }
+.pj-foot:empty { display:none; }
+/* Quiet grey whatever the status, so it never competes with the amount. */
+.pj-foot .pj-status.pj-foot-status { font-size:10px; padding:3px 7px; border-radius:4px; border:none; color:var(--tm); background:var(--bg-up); }
+.pj-foot-tasks { margin-left:auto; }
+.pj-foot + .proj-track { margin-top:8px; }
+.pj-start { display:inline-flex; align-items:center; gap:5px; }
+/* The single project page: same pieces as the card, with more room. */
+.pj-page-dept { display:inline-block; font-family:'DM Mono',monospace; font-size:12px; margin-top:4px; }
+.pj-page-award .pj-award-amt { font-size:34px; }
+.pj-page-facts { border-top:none; margin:4px 0 20px; }
+@media (max-width:767px) { .pj-page-award .pj-award-amt { font-size:24px; } }
+@media (max-width:767px) {
+  .pj-award-amt { font-size:24px; }
+  /* One row of filter chips that scrolls sideways; the fade shows there are more. */
+  .pj-chips-wrap .pj-chips { flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; padding:3px 32px 3px 0; -webkit-mask-image:linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image:linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .pj-chips-wrap .pj-chips::-webkit-scrollbar { display:none; }
+  .pj-chips-wrap .pj-chip { flex:none; }
+}
 .pj-status.todo { color:var(--tm); background:var(--cdim); }
 .pj-status.prog { color:var(--accent-text, var(--accent)); background:var(--accent-dim); }
 .pj-status.done { color:#16a34a; background:rgba(22,163,74,.12); }
