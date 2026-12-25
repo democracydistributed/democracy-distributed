@@ -9,7 +9,8 @@
 // Now:
 // - /sitemap.xml is a fixed list of files and makes no data calls, so builds
 //   and deploys never touch the gateway for it.
-// - Each listed file is built only when first requested, then kept for a day.
+// - Each listed file is built only when first requested, then kept for a day
+//   (unstable_cache in src/app/sitemaps/[file]/route.ts).
 // - The gateway data it uses is cached for a day too, whatever
 //   GATEWAY_CACHE_ENABLED says, so /orgs is fetched about once a day.
 // - Records are fetched a couple of orgs at a time, never all at once.
