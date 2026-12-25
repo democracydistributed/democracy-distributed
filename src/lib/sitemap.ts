@@ -9,9 +9,13 @@
 // Now:
 // - /sitemap.xml is a fixed list of files and makes no data calls, so builds
 //   and deploys never touch the gateway for it.
-// - Each listed file is built only when first requested, then kept for a day.
-// - The gateway data it uses is cached for a day too, whatever
-//   GATEWAY_CACHE_ENABLED says, so /orgs is fetched about once a day.
+// - Each listed file is built only when first requested. The route
+//   (src/app/sitemaps/[file]/route.ts) keeps two things for a day in Next's
+//   data cache: the org ID list from /orgs (one entry shared by every file, so
+//   /orgs is fetched about once a day) and each file's URL list. Both are
+//   cached by top-level unstable_cache calls in the route, not here: a cached
+//   call made inside another one is not cached in Next 14.
+// - Concurrent first requests on one server instance share one build.
 // - Records are fetched a couple of orgs at a time, never all at once.
 // - Any failed call fails the whole file, so a short list is never saved.
 //   Next keeps serving the last good copy and tries again on a later request.
@@ -41,11 +45,9 @@ export function sitemapFileNames(): string[] {
   return [ORGS_FILE, ...Array.from({ length: RECORD_FILE_COUNT }, (_, n) => recordFileName(n))];
 }
 
-/** Gateway GET, cached for a day in Next's data cache. Throws on any failure. */
+/** Gateway GET. Throws on any failure. Caching is done by the route (see the note at the top). */
 async function gatewayGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${GATEWAY}${path}`, {
-    next: { revalidate: SITEMAP_REVALIDATE_SECONDS, tags: ['sitemap'] },
-  });
+  const res = await fetch(`${GATEWAY}${path}`, { cache: 'no-store' });
   if (!res.ok) throw new Error(`Gateway ${path} answered HTTP ${res.status}`);
   const raw = await res.json();
   return (typeof raw === 'string' ? JSON.parse(raw) : raw) as T;
@@ -89,17 +91,18 @@ async function mapLimited<T, R>(values: T[], limit: number, fn: (v: T) => Promis
   return results;
 }
 
-/** Item and project URLs for the orgs that belong in records file n. */
-export async function recordUrlsForFile(n: number): Promise<string[]> {
-  const orgIds = await fetchSitemapOrgIds();
-  // Every RECORD_FILE_COUNT-th org, so each file gets a similar share.
-  const mine = orgIds.filter((_, i) => i % RECORD_FILE_COUNT === n);
-  const perOrg = await mapLimited(mine, ORGS_AT_A_TIME, recordUrlsForOrg);
+/** The orgs whose records go in records file n: every RECORD_FILE_COUNT-th org, so each file gets a similar share. */
+export function orgIdsForFile(orgIds: string[], n: number): string[] {
+  return orgIds.filter((_, i) => i % RECORD_FILE_COUNT === n);
+}
+
+/** Item and project URLs for the given orgs, a couple of orgs at a time. */
+export async function recordUrlsForOrgs(orgIds: string[]): Promise<string[]> {
+  const perOrg = await mapLimited(orgIds, ORGS_AT_A_TIME, recordUrlsForOrg);
   return perOrg.flat();
 }
 
-export async function orgUrls(): Promise<string[]> {
-  const orgIds = await fetchSitemapOrgIds();
+export function orgUrlsFromIds(orgIds: string[]): string[] {
   return orgIds.map((id) => `${SITE_URL}/org/${id}`);
 }
 
