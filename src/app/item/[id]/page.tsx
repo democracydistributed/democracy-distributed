@@ -3,7 +3,7 @@ import Link from 'next/link';
 import Nav from '@/components/Nav';
 import Comments from '@/components/Comments';
 import Footer from '@/components/Footer';
-import { fetchItemServer, fetchOrgServer } from '@/lib/server-api';
+import { loadItem } from '@/lib/item-server';
 import TraceWheel, { type TraceLink } from '@/components/TraceWheel';
 import { fmtItemDate, stripHtml } from '@/lib/text';
 import { proposalDescriptionHtml } from '@/lib/rich-text';
@@ -11,7 +11,7 @@ import ProposalDescription from '@/components/ProposalDescription';
 import styles from '@/components/ItemRecord.module.css';
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
-  const data = await fetchItemServer(params.id).catch(() => null);
+  const data = (await loadItem(params.id).catch(() => null))?.item;
   if (!data) return { title: 'Item Record — Democracy Distributed' };
   const summary = stripHtml(data.plainSummary);
   return {
@@ -23,10 +23,10 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
 const CORTEZA_ITEM_RECORD_URL = 'https://app.democracydistributed.com/compose/ns/DD/pages/404424858932477953/record';
 
 export default async function ItemPage({ params }: { params: { id: string } }) {
-  // The gateway returns the same HTTP 500 for "doesn't exist" and "transient
-  // error" — it can't tell them apart — so we show a retry-able message
-  // rather than a hard notFound(), matching the original client component.
-  const data = await fetchItemServer(params.id).catch(() => null);
+  // One load, shared with generateMetadata above (see item-server.ts). A missing item and a
+  // transient error both show a retry-able message rather than a hard notFound(), as before.
+  const loaded = await loadItem(params.id).catch(() => null);
+  const data = loaded?.item;
   if (!data) {
     return (
       <div className={styles.page}>
@@ -44,9 +44,9 @@ export default async function ItemPage({ params }: { params: { id: string } }) {
   const projects = data.projects || [];
   const transactions = data.transactions || [];
 
-  // Back link and accent colour come from the org this item belongs to (gateway V3.1+ sends organizationId).
+  // Back link and accent colour come from the org this item belongs to, read in the same load.
   const orgId = data.organizationId || '';
-  const org = orgId ? await fetchOrgServer(orgId).catch(() => null) : null;
+  const org = loaded?.org ?? null;
   const isCommunity = org?.type === 'Community Group' || org?.type === 'DD Government';
   const orgHref = orgId ? `/org/${encodeURIComponent(orgId)}` : null;
 

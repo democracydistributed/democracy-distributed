@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { loadItemAttachments } from '@/lib/item-server';
 import { fetchItemServer } from '@/lib/server-api';
 import { serveAttachmentImage } from '@/lib/attachment-image';
 
@@ -19,8 +20,11 @@ export async function GET(_req: NextRequest, { params }: { params: { itemId: str
   const index = Number(n) - 1;
   if (index < 0 || index >= MAX_PICTURES) return new NextResponse('Not found', { status: 404 });
 
-  const item = await fetchItemServer(itemId).catch(() => null);
-  const attachmentId = item?.attachments?.[index];
+  // Only the Item record itself is read here: each picture on a page is its own request, and
+  // each used to run the whole /item workflow again. The gateway stays as a fallback.
+  const attachments = await loadItemAttachments(itemId).catch(() => null)
+    ?? (await fetchItemServer(itemId).catch(() => null))?.attachments;
+  const attachmentId = attachments?.[index];
   if (!attachmentId) return new NextResponse('Not found', { status: 404 });
 
   // Picture N can change if the proposal's attachments are edited, so cache for

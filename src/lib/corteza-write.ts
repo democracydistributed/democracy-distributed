@@ -255,6 +255,8 @@ async function saveSession(token: JWT, req: NextRequest) {
 export interface RecordValue {
   name: string;
   value: string;
+  /** Position within a multi-value field (Corteza's own order), when Corteza sends one. */
+  place?: number;
 }
 
 /** Corteza's error message plus, for validation failures, what was wrong with which field
@@ -318,7 +320,7 @@ function toFoundRecord(r: RawRecord): FoundRecord {
   return {
     recordID: r.recordID,
     values: Object.fromEntries((r.values ?? []).map((v) => [v.name, v.value])),
-    allValues: (r.values ?? []).map((v) => ({ name: v.name, value: v.value })),
+    allValues: (r.values ?? []).map((v) => (typeof v.place === 'number' ? { name: v.name, value: v.value, place: v.place } : { name: v.name, value: v.value })),
     createdBy: r.createdBy,
     ownedBy: r.ownedBy,
     createdAt: r.createdAt ?? null,
@@ -382,6 +384,19 @@ export async function findRecords(
   if (opts.sort) params.sort = opts.sort;
   const resp = await searchRaw(identity, moduleId, params);
   return ((resp.set ?? []) as RawRecord[]).map(toFoundRecord);
+}
+
+/** Like findRecords, plus how many records match in all (not just the ones returned). */
+export async function findRecordsWithTotal(
+  identity: WriteIdentity,
+  moduleId: string,
+  query: string,
+  opts: { limit?: number } = {},
+): Promise<{ records: FoundRecord[]; total: number }> {
+  const resp = await searchRaw(identity, moduleId, { query, limit: String(opts.limit ?? 200), incTotal: 'true' });
+  const records = ((resp.set ?? []) as RawRecord[]).map(toFoundRecord);
+  const total = Number(resp.filter?.total);
+  return { records, total: Number.isFinite(total) ? total : records.length };
 }
 
 /** Every record matching a query, following Corteza's page cursor so a long list is never

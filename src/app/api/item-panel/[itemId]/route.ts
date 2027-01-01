@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { creatorLabels } from '@/lib/creator-label';
-import { fetchItemServer } from '@/lib/server-api';
+import { loadItem } from '@/lib/item-server';
 import { proposalDescriptionHtml } from '@/lib/rich-text';
 
 // The proposal side panel's data: the /item record plus its description already formatted
@@ -13,7 +13,7 @@ export async function GET(_req: NextRequest, { params }: { params: { itemId: str
   const { itemId } = params;
   if (!/^\d{1,20}$/.test(itemId)) return NextResponse.json({ error: 'Not found' }, { status: 404 });
 
-  const record = await fetchItemServer(itemId).catch(() => null);
+  const record = (await loadItem(itemId).catch(() => null))?.item;
   if (!record) return NextResponse.json({ error: 'Could not load this item' }, { status: 502 });
 
   // Who created it, shown in the panel's detail row: a handle, never an email or the raw ID.
