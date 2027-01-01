@@ -1,3 +1,4 @@
+import { memberHeaders, noteAuthStatus } from './viewer';
 // Gateway endpoints + typed fetch helpers.
 //
 // These are RELATIVE paths that hit our own origin and are proxied to the live
@@ -31,8 +32,12 @@ export const TORONTO_ORG_ID = '406019364987666433';
  *  a gateway response on top of that, or it can end up replaying a response from long
  *  before the proxy's own cache (if any) would have expired. This bit us once already
  *  (see git history on fetchSuggestions) when only one endpoint had this set explicitly. */
-function gatewayFetch(url: string, init?: RequestInit): Promise<Response> {
-  return fetch(url, { ...init, cache: 'no-store' });
+async function gatewayFetch(url: string, init?: RequestInit): Promise<Response> {
+  const write = !!init?.method && init.method !== 'GET';
+  const res = await fetch(url, { ...init, headers: write ? { ...init.headers, ...memberHeaders() } : init?.headers, cache: 'no-store' });
+  // A 401 from any of our routes (the notification bell's check included) may mean the login ended.
+  noteAuthStatus(res);
+  return res;
 }
 
 export async function fetchTrace(ledgerId: string): Promise<TraceData> {
@@ -186,11 +191,10 @@ export interface NewSuggestion {
  *  not the gateway — the server attaches the member's or the anonymous account's
  *  identity so the record has a real owner. */
 export async function postSuggestion(payload: NewSuggestion): Promise<{ ok: boolean; id?: string; autoVoted?: boolean; department?: string | null; error?: string }> {
-  const res = await fetch('/api/suggestions', {
+  const res = await gatewayFetch('/api/suggestions', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(payload),
-    cache: 'no-store',
   });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
@@ -208,11 +212,10 @@ export async function fetchTeams(orgId: string): Promise<{ id: string; name: str
 /** Fills in the team of a suggestion that has none. If someone else already set one, the server
  *  refuses (409) and says which, so the caller can just show that team. */
 export async function setSuggestionTeam(suggestionId: string, teamId: string): Promise<{ department: string | null; alreadySet: boolean }> {
-  const res = await fetch(`/api/suggestions/${encodeURIComponent(suggestionId)}`, {
+  const res = await gatewayFetch(`/api/suggestions/${encodeURIComponent(suggestionId)}`, {
     method: 'PATCH',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ teamId }),
-    cache: 'no-store',
   });
   const data = await res.json().catch(() => null);
   if (res.status === 409 && data?.department) return { department: data.department, alreadySet: true };
@@ -223,11 +226,10 @@ export async function setSuggestionTeam(suggestionId: string, teamId: string): P
 /** Casts, switches or retracts (null) the visitor's vote on a suggestion. Resolves with the
  *  suggestion's new total, or null if the server couldn't read it back. */
 export async function postVote(suggestionId: string, vote: 'up' | 'down' | null): Promise<number | null> {
-  const res = await fetch('/api/suggestions/vote', {
+  const res = await gatewayFetch('/api/suggestions/vote', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ suggestionId, vote }),
-    cache: 'no-store',
   });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
@@ -302,11 +304,10 @@ export interface ReactionTarget {
 
 /** Saves a reaction. Reacting again to the same item changes the earlier one. */
 export async function postReaction(t: ReactionTarget, reaction: string): Promise<void> {
-  const res = await fetch('/api/reactions', {
+  const res = await gatewayFetch('/api/reactions', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ orgId: t.orgId, year: t.year, relatedTo: t.relatedTo, reaction, amountSeen: t.amount, categoryId: t.categoryId }),
-    cache: 'no-store',
   });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);

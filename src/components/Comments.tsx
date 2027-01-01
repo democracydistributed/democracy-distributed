@@ -7,6 +7,7 @@ import { deleteComment, editComment, fetchComments, postComment } from '@/lib/ap
 import { isMentioned, splitMentions } from '@/lib/mentions';
 import { fmtRelativeTime } from '@/lib/text';
 import type { Comment, CommentTarget, CommentsResponse, MentionMember } from '@/lib/types';
+import { useViewer } from '@/lib/viewer';
 import MentionTextarea from './MentionTextarea';
 import { profileHref } from './PanelMetaRow';
 
@@ -48,6 +49,13 @@ export default function Comments({ target, targetId, onCount }: { target: Commen
   useEffect(() => {
     load().catch((e: Error) => setLoadError(e.message || 'Could not load the comments.'));
   }, [load]);
+
+  // If the login ends while the panel is open, reload so it stops saying "Posting as ...".
+  const viewer = useViewer();
+  const shownAs = data?.viewer.name;
+  useEffect(() => {
+    if (viewer === null && shownAs) load().catch(() => {});
+  }, [viewer, shownAs, load]);
 
   // A link to one comment (?comment=<id>, e.g. from a notification): show it and scroll to it, once.
   const linked = useRef<string | null>(null);

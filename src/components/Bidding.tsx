@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { signIn } from 'next-auth/react';
+import { noteAuthStatus } from '@/lib/viewer';
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
   diffAmount,
@@ -234,6 +235,7 @@ function AddBidders({ r, projectId, onAdded, hasBids }: { r: RequestBox; project
         body: JSON.stringify({ projectId, requestId: r.id, name, price, source }),
       });
       const data = await res.json().catch(() => null);
+      noteAuthStatus(res);
       if (res.status === 401) {
         setState({ step: 'signin' });
         return;

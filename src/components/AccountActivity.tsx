@@ -36,7 +36,7 @@ export default function AccountActivity() {
           }
           setState({ status: 'ready', handle: data.handle ?? null, activity: { score: data.score, total: data.total, events: data.events } });
         } else {
-          setState({ status: data?.reauth ? 'reauth' : 'error' });
+          setState({ status: r.status === 401 ? 'reauth' : 'error' });
         }
       })
       .catch(() => alive && setState({ status: 'error' }));
