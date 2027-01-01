@@ -10,6 +10,7 @@ import type { Project, ProjectTask, ProjectsResponse } from '@/lib/types';
 import Bidding, { useBiddingSummaries } from '../Bidding';
 import Comments from '../Comments';
 import FilterChips from '../FilterChips';
+import SearchSortBar from '../SearchSortBar';
 import PanelMetaRow, { PanelTag } from '../PanelMetaRow';
 import { StartDate, awardedAmount } from '../ProjectFacts';
 import TraceBubble from '../TraceBubble';
@@ -54,7 +55,7 @@ const VIEWS: { id: View; label: string }[] = [
 type SortKey = 'start' | 'newest' | 'name';
 const SORTS: { id: SortKey; label: string }[] = [
   { id: 'start', label: 'Start date' },
-  { id: 'newest', label: 'Recently added' },
+  { id: 'newest', label: 'Date added' },
   { id: 'name', label: 'Name A–Z' },
 ];
 const ms = (d: string | null | undefined) => {
@@ -655,36 +656,22 @@ export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId
           </button>
         ))}
       </div>
-      <div className="pj-toolbar pj-toolbar-projects">
-        <input
-          className="items-search"
-          type="search"
-          placeholder="Search projects"
-          aria-label="Search projects and tasks"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setVisible(PAGE);
-          }}
-        />
-        <label className="pj-sort">
-          <span>Sort</span>
-          <select
-            value={sort}
-            aria-label="Sort projects"
-            onChange={(e) => {
-              setSort(e.target.value as SortKey);
-              setVisible(PAGE);
-            }}
-          >
-            {SORTS.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <SearchSortBar
+        query={query}
+        onQuery={(q) => {
+          setQuery(q);
+          setVisible(PAGE);
+        }}
+        placeholder="Search projects"
+        searchLabel="Search projects and tasks"
+        sort={sort}
+        sorts={SORTS}
+        onSort={(k) => {
+          setSort(k);
+          setVisible(PAGE);
+        }}
+        sortLabel="Sort projects"
+      />
       {chips.length > 0 ? (
         <FilterChips
           label={isCommunity ? 'Filter by domain' : 'Filter by department or domain'}

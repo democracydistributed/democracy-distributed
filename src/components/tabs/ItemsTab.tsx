@@ -5,10 +5,15 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { fetchItems } from '@/lib/api';
 import { fmtItemDate, stripHtml } from '@/lib/text';
 import type { Item } from '@/lib/types';
+import SearchSortBar from '../SearchSortBar';
 import ProposalPanel, { itemStatusClass, itemStatusLabel, OPEN_STATUSES } from '../ProposalPanel';
 
 const PAGE = 25;
 type Sort = 'newest' | 'oldest';
+const SORTS: { id: Sort; label: string }[] = [
+  { id: 'newest', label: 'Newest' },
+  { id: 'oldest', label: 'Oldest' },
+];
 type View = 'open' | 'decided' | 'none';
 
 /**
@@ -159,24 +164,16 @@ export default function ItemsTab({ orgId, isCommunity = false }: { orgId: string
         ))}
       </div>
       <p className="items-intro">{intro}</p>
-      <div className="pj-toolbar">
-        <input
-          className="items-search"
-          type="search"
-          placeholder={`Search ${noun}s`}
-          aria-label={`Search ${noun}s`}
-          autoComplete="off"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <label className="pj-sort">
-          <span>Sort</span>
-          <select value={sort} aria-label={`Sort ${noun}s`} onChange={(e) => setSort(e.target.value as Sort)}>
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-          </select>
-        </label>
-      </div>
+      <SearchSortBar
+        query={query}
+        onQuery={setQuery}
+        placeholder={`Search ${noun}s`}
+        searchLabel={`Search ${noun}s`}
+        sort={sort}
+        sorts={SORTS}
+        onSort={setSort}
+        sortLabel={`Sort ${noun}s`}
+      />
       {chips.length > 0 ? (
         <div className="pj-chips" role="group" aria-label="Filter by type">
           <button className={'pj-chip' + (type === null ? ' on' : '')} aria-pressed={type === null} onClick={() => setType(null)}>
