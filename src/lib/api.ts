@@ -5,7 +5,8 @@ import { memberHeaders, noteAuthStatus } from './viewer';
 // gateway by a Next.js rewrite (see next.config.mjs). This sidesteps the gateway's
 // broken CORS headers, which block direct browser fetches.
 import type { ActivityData } from './activity';
-import type { CommentTarget, CommentsResponse, ItemRecordData, ItemsResponse, MentionMember, NotificationsResponse, OrgsResponse, PeopleResponse, ProjectRecordData, ProjectsResponse, SuggestionsResponse, TraceData } from './types';
+import { parseSankeyResponse } from './sankey';
+import type { CommentTarget, CommentsResponse, ItemRecordData, ItemsResponse, MentionMember, NotificationsResponse, OrgsResponse, PeopleResponse, ProjectRecordData, ProjectsResponse, SankeyData, SuggestionsResponse, TraceData } from './types';
 
 const BASE = '/api/gateway';
 
@@ -16,6 +17,7 @@ export const ITEM_ENDPOINT = `${BASE}/item`;
 export const PROJECTS_ENDPOINT = `${BASE}/projects`;
 export const PROJECT_ENDPOINT = `${BASE}/project`;
 export const PEOPLE_ENDPOINT = `${BASE}/people`;
+export const SANKEY_ENDPOINT = `${BASE}/sankey`;
 export const PILOT_COUNTS_ENDPOINT = `${BASE}/pilot/counts`;
 export const PILOT_SIGNUP_ENDPOINT = `${BASE}/pilot/signup`;
 
@@ -44,6 +46,15 @@ export async function fetchTrace(ledgerId: string): Promise<TraceData> {
   const res = await gatewayFetch(`${TRACE_ENDPOINT}?ledgerId=${encodeURIComponent(ledgerId)}`);
   if (!res.ok) throw new Error('HTTP ' + res.status + ' — ' + res.statusText);
   return res.json();
+}
+
+/** The org's money-flow chart data, fetched from the browser. Only used when the
+ *  server didn't already send it: community orgs open on another tab, so their chart
+ *  loads when someone opens Finances (see OrgPage). */
+export async function fetchSankey(orgId: string): Promise<SankeyData> {
+  const res = await gatewayFetch(`${SANKEY_ENDPOINT}?orgId=${encodeURIComponent(orgId)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
+  return parseSankeyResponse(await res.json());
 }
 
 export async function fetchOrgs(): Promise<OrgsResponse> {

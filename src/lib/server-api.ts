@@ -11,7 +11,7 @@
 // built in; there was never a good reason for this app to run two cache
 // implementations for the same kind of data.
 import { isCacheEnabled } from './gateway-proxy-cache';
-import { sanitizeSankeyData } from './sankey';
+import { parseSankeyResponse } from './sankey';
 import type { ConstitutionRecordData, ItemRecordData, ItemsResponse, LedgerDetailData, OrgData, OrgsResponse, ProjectRecordData, ProjectsResponse, SankeyData, TraceData } from './types';
 
 const GATEWAY = 'https://app.democracydistributed.com/api/gateway';
@@ -99,11 +99,5 @@ export async function fetchProjectsServer(orgId: string): Promise<ProjectsRespon
 export async function fetchSankeyServer(orgId: string): Promise<SankeyData> {
   const res = await get(`${GATEWAY}/sankey?orgId=${encodeURIComponent(orgId)}`);
   if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
-  const raw = await res.json();
-  if (raw == null) throw new Error('Server returned empty response');
-  const data: SankeyData = typeof raw.sankeyJSON === 'string' ? JSON.parse(raw.sankeyJSON) : raw;
-  if (!data || !data.revenue_data || !data.spending_data) {
-    throw new Error('Unexpected data shape. Got: ' + JSON.stringify(data).slice(0, 300));
-  }
-  return sanitizeSankeyData(data);
+  return parseSankeyResponse(await res.json());
 }
