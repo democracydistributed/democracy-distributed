@@ -83,7 +83,8 @@ export async function getAnonymousUserId(): Promise<string> {
 
 /** Returns the member's own Corteza token if they're logged in, otherwise the
  *  anonymous service account's. Renews an expired member token and saves it back
- *  into the login cookie; if renewal fails, ends the login and throws
+ *  into the login cookie. If Corteza refuses to renew it, the login is ended: a
+ *  read (GET) carries on as a signed-out visitor, while a write throws
  *  ReauthRequired rather than quietly posting as anonymous under their nose.
  *
  *  Reads the token with getToken() rather than auth(): auth() only returns what
@@ -98,13 +99,25 @@ export async function getWriteIdentity(req: NextRequest): Promise<WriteIdentity>
     secureCookie: isSecure(req),
   });
 
+  // The page says it is showing a member (see MEMBER_HEADER in lib/viewer.ts). A read may already
+  // have ended the login without the page knowing, so refuse the write rather than post it as anonymous.
+  if (!jwt?.accessToken && req.method !== 'GET' && req.headers.get('x-dd-member')) {
+    throw new ReauthRequired('page showed a member, but there is no login');
+  }
+
   if (jwt?.accessToken) {
     // Corteza access tokens last 2h while the website login lasts 30 days, so an
     // expired token is normal for a returning member.
     if (jwt.expiresAt && Date.now() / 1000 >= jwt.expiresAt - 30) {
-      const renewed = await renewOnce(jwt, req);
-      const token = renewed.accessToken as string;
-      return { kind: 'member', token, userId: userIdFor(token, renewed.sub) };
+      try {
+        const renewed = await renewOnce(jwt, req);
+        const token = renewed.accessToken as string;
+        return { kind: 'member', token, userId: userIdFor(token, renewed.sub) };
+      } catch (e) {
+        if (!(e instanceof ReauthRequired) || req.method !== 'GET') throw e;
+        console.warn('[corteza] login ended, reading as a visitor:', e.reason);
+        return { kind: 'anonymous', token: await getAnonymousToken() };
+      }
     }
     return { kind: 'member', token: jwt.accessToken, userId: userIdFor(jwt.accessToken, jwt.sub) };
   }
@@ -154,9 +167,9 @@ async function renewOnce(jwt: JWT, req: NextRequest): Promise<JWT> {
     await saveSession(renewed, req);
     return renewed;
   } catch (e) {
-    // Renewal failed (refresh token expired after ~72h, or revoked): end the login
-    // so the site stops showing the member as signed in.
-    clearSessionCookies();
+    // Refused (refresh token expired after ~72h, or revoked): end the login so the
+    // site stops showing the member as signed in. A server hiccup keeps the login.
+    if (e instanceof ReauthRequired) clearSessionCookies();
     throw e;
   }
 }
@@ -174,6 +187,7 @@ async function refreshMemberToken(jwt: JWT): Promise<JWT> {
     cache: 'no-store',
   });
   const data = await res.json().catch(() => null);
+  if (res.status >= 500) throw new Error(`Token renewal failed (HTTP ${res.status})`);
   if (!res.ok || !data?.access_token) {
     throw new ReauthRequired(`refresh failed (HTTP ${res.status}: ${data?.error ?? 'no body'})`);
   }

@@ -5,30 +5,23 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { signIn, signOut } from 'next-auth/react';
 import { useTheme } from '@/context/ThemeContext';
 import NotificationBell from './NotificationBell';
+import { useViewer, type Viewer } from '@/lib/viewer';
 import styles from './AccountMenu.module.css';
 
 // The avatar in the nav and the menu it opens: who you are, a link to your account,
 // the Light / Dark control, and sign out (or, logged out, Sign in / Create account).
 //
-// It asks /api/auth/session from the browser instead of calling auth() on the server, so
-// pages that render the nav stay cacheable. That route never contains the Corteza token.
+// It asks from the browser (see src/lib/viewer.ts) instead of calling auth() on the server,
+// so pages that render the nav stay cacheable.
 
 // Corteza has separate pages for logging in and signing up. "Sign in" starts the OAuth
 // login (which lands on /auth/login); "Create account" goes straight to the signup page.
 const SIGNUP_URL = 'https://app.democracydistributed.com/auth/signup';
 
-interface Who {
-  name: string | null;
-  email: string | null;
-}
-
-// undefined = not asked yet, null = logged out. Kept at module level so moving between
-// pages (each mounts its own nav) shows the right avatar immediately instead of flashing.
-let known: Who | null | undefined;
 // The member's own page, once known. Members without a usable public handle have none.
 let knownHandle: string | null | undefined;
 
-function initials(who: Who): string {
+function initials(who: Viewer): string {
   const words = (who.name ?? '').trim().split(/\s+/).filter(Boolean);
   if (words.length >= 2) return (words[0][0] + words[words.length - 1][0]).toUpperCase();
   const single = words[0] ?? who.email ?? '';
@@ -45,7 +38,7 @@ function PersonIcon() {
 }
 
 export default function AccountMenu() {
-  const [who, setWho] = useState<Who | null | undefined>(known);
+  const who = useViewer();
   const [handle, setHandle] = useState<string | null | undefined>(knownHandle);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -55,35 +48,26 @@ export default function AccountMenu() {
   const menuId = useId();
 
   useEffect(() => {
+    if (!who) {
+      if (who === null) {
+        knownHandle = undefined;
+        setHandle(undefined);
+      }
+      return;
+    }
+    if (knownHandle !== undefined) return;
     let alive = true;
-    fetch('/api/auth/session', { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((s) => {
-        known = s?.user ? { name: s.user.name ?? null, email: s.user.email ?? null } : null;
-      })
-      .catch(() => {
-        // Couldn't tell: treat as logged out for now, but don't remember it.
-        if (known === undefined) known = null;
-      })
-      .then(async () => {
-        if (known && knownHandle === undefined) {
-          const me = await fetch('/api/me?brief=1', { cache: 'no-store' })
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null);
-          if (me?.ok) knownHandle = me.handle ?? null;
-        }
-        if (!known) knownHandle = undefined;
-      })
-      .finally(() => {
-        if (alive) {
-          setWho(known);
-          setHandle(knownHandle);
-        }
+    fetch('/api/me?brief=1', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .catch(() => null)
+      .then((me) => {
+        if (me?.ok) knownHandle = me.handle ?? null;
+        if (alive) setHandle(knownHandle);
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [who]);
 
   const close = useCallback((returnFocus = false) => {
     setOpen(false);
@@ -115,7 +99,6 @@ export default function AccountMenu() {
   };
   const logout = () => {
     setBusy(true);
-    known = null;
     knownHandle = undefined;
     signOut({ callbackUrl: '/' });
   };
