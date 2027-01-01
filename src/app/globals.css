@@ -651,10 +651,9 @@ html.light .fin-empty-card { box-shadow:0 18px 50px rgba(15,26,48,.14); }
 @media (max-width:767px) { .pj-page-award .pj-award-amt { font-size:24px; } }
 @media (max-width:767px) {
   .pj-award-amt { font-size:24px; }
-  /* One row of filter chips that scrolls sideways; the fade shows there are more. */
-  .pj-chips-wrap .pj-chips { flex-wrap:nowrap; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; padding:3px 32px 3px 0; -webkit-mask-image:linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image:linear-gradient(to right, #000 calc(100% - 32px), transparent); }
-  .pj-chips-wrap .pj-chips::-webkit-scrollbar { display:none; }
-  .pj-chips-wrap .pj-chip { flex:none; }
+  /* Same "+ N more" menu as on desktop; on a phone it opens under the chips at their full width. */
+  .pj-chips-wrap .pj-more { position:static; }
+  .pj-chips-wrap .pj-more-menu, .pj-chips-wrap .pj-more-menu.from-left { left:0; right:0; width:auto; min-width:0; max-width:none; }
 }
 .pj-status.todo { color:var(--tm); background:var(--cdim); }
 .pj-status.prog { color:var(--accent-text, var(--accent)); background:var(--accent-dim); }

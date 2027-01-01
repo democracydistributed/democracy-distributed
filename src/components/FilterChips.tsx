@@ -4,13 +4,10 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type FilterChip = { key: string; label: string; count: number };
 
-/** Matches the CSS breakpoint where the chips become one sideways-scrolling row. */
-const PHONE = '(max-width: 767px)';
-
 /**
- * "All" plus one chip per filter. Wider than a phone, only the chips that fit on one line are
- * shown and the rest sit in a "+ N more" menu; a chip picked from the menu joins the row.
- * On phones every chip stays in the row, which scrolls.
+ * "All" plus one chip per filter. Only the chips that fit on one line are shown and the rest sit
+ * in a "+ N more" menu; a chip picked from the menu joins the row. Phones work the same way as
+ * wider screens, so the filter looks and behaves alike everywhere.
  */
 export default function FilterChips({
   label,
@@ -36,11 +33,9 @@ export default function FilterChips({
     const row = rowRef.current;
     const measure = measureRef.current;
     if (!row || !measure) return;
-    const phone = window.matchMedia(PHONE);
 
     function fit() {
       if (!row || !measure) return;
-      if (phone.matches) return setShown(null);
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
       const widths = Array.from(measure.children, (el) => el.getBoundingClientRect().width);
       const allW = widths[0];
@@ -70,12 +65,8 @@ export default function FilterChips({
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(row);
-    phone.addEventListener('change', fit);
     document.fonts?.ready.then(fit);
-    return () => {
-      observer.disconnect();
-      phone.removeEventListener('change', fit);
-    };
+    return () => observer.disconnect();
   }, [chips, selected, total]);
 
   useEffect(() => {
