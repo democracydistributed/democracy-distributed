@@ -12,7 +12,7 @@
 // implementations for the same kind of data.
 import { isCacheEnabled } from './gateway-proxy-cache';
 import { parseSankeyResponse } from './sankey';
-import type { ConstitutionRecordData, ItemRecordData, ItemsResponse, LedgerDetailData, OrgData, OrgsResponse, ProjectRecordData, ProjectsResponse, SankeyData, TraceData } from './types';
+import type { ConstitutionRecordData, ItemRecordData, LedgerDetailData, OrgData, OrgsResponse, ProjectRecordData, ProjectsResponse, SankeyData, TraceData } from './types';
 
 const GATEWAY = 'https://app.democracydistributed.com/api/gateway';
 const REVALIDATE_SECONDS = 300;
@@ -78,14 +78,6 @@ export async function fetchOrgsServer(): Promise<OrgsResponse> {
   if (!res.ok) throw new Error('HTTP ' + res.status);
   const data = await res.json();
   return Array.isArray(data) ? { orgs: data } : data;
-}
-
-export async function fetchItemsServer(orgId: string): Promise<ItemsResponse> {
-  const res = await get(`${GATEWAY}/items?orgId=${encodeURIComponent(orgId)}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
-  const data = await res.json();
-  if (!data || !Array.isArray(data.items)) throw new Error('Unexpected response shape');
-  return data;
 }
 
 export async function fetchProjectsServer(orgId: string): Promise<ProjectsResponse> {
