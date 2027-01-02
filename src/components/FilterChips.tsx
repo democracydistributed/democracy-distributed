@@ -4,10 +4,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type FilterChip = { key: string; label: string; count: number };
 
+/** Matches the CSS breakpoint for phones, where the chips may take two lines. */
+const PHONE = '(max-width: 767px)';
+
 /**
- * "All" plus one chip per filter. Only the chips that fit on one line are shown and the rest sit
- * in a "+ N more" menu; a chip picked from the menu joins the row. Phones work the same way as
- * wider screens, so the filter looks and behaves alike everywhere.
+ * "All" plus one chip per filter. Only the chips that fit are shown and the rest sit in a
+ * "+ N more" menu; a chip picked from the menu joins the row. Wider screens use one line; phones
+ * use up to two, so a few chips still show before the menu even with long department names.
  */
 export default function FilterChips({
   label,
@@ -33,40 +36,58 @@ export default function FilterChips({
     const row = rowRef.current;
     const measure = measureRef.current;
     if (!row || !measure) return;
+    const phone = window.matchMedia(PHONE);
 
     function fit() {
       if (!row || !measure) return;
+      const lines = phone.matches ? 2 : 1;
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      const widths = Array.from(measure.children, (el) => el.getBoundingClientRect().width);
+      const max = row.clientWidth;
+      const widths = Array.from(measure.children, (el) => Math.min(el.getBoundingClientRect().width, max));
       const allW = widths[0];
       const chipW = widths.slice(1, -1);
       const moreW = widths[widths.length - 1];
-      let space = row.clientWidth - allW;
-      if (chipW.reduce((sum, w) => sum + gap + w, 0) <= space) return setShown(null);
-      space -= gap + moreW;
 
-      // Indexes of the leading chips that fit, leaving out `skip`.
-      const leading = (room: number, skip: number) => {
+      // Lays the widths out the way flex-wrap does and says whether they take `lines` lines or fewer.
+      const fits = (ws: number[]) => {
+        let used = 1;
+        let x = 0;
+        for (const w of ws) {
+          if (x > 0 && x + gap + w > max) {
+            used++;
+            x = w;
+          } else x += (x > 0 ? gap : 0) + w;
+          if (used > lines) return false;
+        }
+        return true;
+      };
+      if (fits([allW, ...chipW])) return setShown(null);
+
+      // Indexes of the leading chips that fit before `tail` (the picked chip, if any, then "+ more").
+      const leading = (tail: number[], skip: number) => {
         const out: number[] = [];
         for (let i = 0; i < chipW.length; i++) {
           if (i === skip) continue;
-          room -= gap + chipW[i];
-          if (room < 0) break;
+          if (!fits([allW, ...[...out, i].map((j) => chipW[j]), ...tail])) break;
           out.push(i);
         }
         return out;
       };
       const sel = chips.findIndex((c) => c.key === selected);
-      let next = leading(space, -1);
-      if (sel >= 0 && !next.includes(sel)) next = [...leading(space - gap - chipW[sel], sel), sel];
+      let next = leading([moreW], -1);
+      if (sel >= 0 && !next.includes(sel)) next = [...leading([chipW[sel], moreW], sel), sel];
       setShown(next);
     }
 
     fit();
     const observer = new ResizeObserver(fit);
     observer.observe(row);
+    phone.addEventListener('change', fit);
     document.fonts?.ready.then(fit);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      phone.removeEventListener('change', fit);
+    };
   }, [chips, selected, total]);
 
   useEffect(() => {
@@ -97,7 +118,7 @@ export default function FilterChips({
       aria-pressed={selected === c.key}
       onClick={() => onSelect(selected === c.key ? null : c.key)}
     >
-      {c.label} <span className="pj-chip-n">{c.count}</span>
+      <span className="pj-chip-l">{c.label}</span> <span className="pj-chip-n">{c.count}</span>
     </button>
   );
   const all = (
