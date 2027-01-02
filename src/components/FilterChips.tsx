@@ -49,8 +49,8 @@ export default function FilterChips({
       if (phone.matches) {
         // A set number of chips, not what fits: the row scrolls, and "+ N more" sits at its end.
         if (chips.length <= PHONE_CHIPS + 1) return setShown(null);
-        const first = chips.map((_, i) => i).filter((i) => i !== sel);
-        return setShown(sel < 0 || sel < PHONE_CHIPS ? first.slice(0, PHONE_CHIPS) : [...first.slice(0, PHONE_CHIPS - 1), sel]);
+        const indexes = chips.map((_, i) => i);
+        return setShown(sel < PHONE_CHIPS ? indexes.slice(0, PHONE_CHIPS) : [...indexes.slice(0, PHONE_CHIPS - 1), sel]);
       }
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
       const widths = Array.from(measure.children, (el) => el.getBoundingClientRect().width);
