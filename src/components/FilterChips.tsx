@@ -4,13 +4,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export type FilterChip = { key: string; label: string; count: number };
 
-/** Matches the CSS breakpoint for phones, where the chips may take two lines. */
+/** Matches the CSS breakpoint where the chips become one sideways-scrolling row. */
 const PHONE = '(max-width: 767px)';
+/** On phones, this many chips show in the row before the "+ N more" menu. */
+const PHONE_CHIPS = 3;
 
 /**
- * "All" plus one chip per filter. Only the chips that fit are shown and the rest sit in a
- * "+ N more" menu; a chip picked from the menu joins the row. Wider screens use one line; phones
- * use up to two, so a few chips still show before the menu even with long department names.
+ * "All" plus one chip per filter, with the rest in a "+ N more" menu; a chip picked from the menu
+ * joins the row. Wider than a phone, the row shows the chips that fit on one line. On phones it
+ * shows the first few chips, then "+ N more", in one row that scrolls sideways.
  */
 export default function FilterChips({
   label,
@@ -28,8 +30,10 @@ export default function FilterChips({
   const rowRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState<number[] | null>(null); // indexes into chips; null = all
   const [open, setOpen] = useState(false);
+  const [isPhone, setIsPhone] = useState(false);
 
   // Widths come from a hidden copy of every chip, so hidden ones can be measured too.
   useLayoutEffect(() => {
@@ -40,42 +44,36 @@ export default function FilterChips({
 
     function fit() {
       if (!row || !measure) return;
-      const lines = phone.matches ? 2 : 1;
+      setIsPhone(phone.matches);
+      const sel = chips.findIndex((c) => c.key === selected);
+      if (phone.matches) {
+        // A set number of chips, not what fits: the row scrolls, and "+ N more" sits at its end.
+        if (chips.length <= PHONE_CHIPS + 1) return setShown(null);
+        const first = chips.map((_, i) => i).filter((i) => i !== sel);
+        return setShown(sel < 0 || sel < PHONE_CHIPS ? first.slice(0, PHONE_CHIPS) : [...first.slice(0, PHONE_CHIPS - 1), sel]);
+      }
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      const max = row.clientWidth;
-      const widths = Array.from(measure.children, (el) => Math.min(el.getBoundingClientRect().width, max));
+      const widths = Array.from(measure.children, (el) => el.getBoundingClientRect().width);
       const allW = widths[0];
       const chipW = widths.slice(1, -1);
       const moreW = widths[widths.length - 1];
+      let space = row.clientWidth - allW;
+      if (chipW.reduce((sum, w) => sum + gap + w, 0) <= space) return setShown(null);
+      space -= gap + moreW;
 
-      // Lays the widths out the way flex-wrap does and says whether they take `lines` lines or fewer.
-      const fits = (ws: number[]) => {
-        let used = 1;
-        let x = 0;
-        for (const w of ws) {
-          if (x > 0 && x + gap + w > max) {
-            used++;
-            x = w;
-          } else x += (x > 0 ? gap : 0) + w;
-          if (used > lines) return false;
-        }
-        return true;
-      };
-      if (fits([allW, ...chipW])) return setShown(null);
-
-      // Indexes of the leading chips that fit before `tail` (the picked chip, if any, then "+ more").
-      const leading = (tail: number[], skip: number) => {
+      // Indexes of the leading chips that fit, leaving out `skip`.
+      const leading = (room: number, skip: number) => {
         const out: number[] = [];
         for (let i = 0; i < chipW.length; i++) {
           if (i === skip) continue;
-          if (!fits([allW, ...[...out, i].map((j) => chipW[j]), ...tail])) break;
+          room -= gap + chipW[i];
+          if (room < 0) break;
           out.push(i);
         }
         return out;
       };
-      const sel = chips.findIndex((c) => c.key === selected);
-      let next = leading([moreW], -1);
-      if (sel >= 0 && !next.includes(sel)) next = [...leading([chipW[sel], moreW], sel), sel];
+      let next = leading(space, -1);
+      if (sel >= 0 && !next.includes(sel)) next = [...leading(space - gap - chipW[sel], sel), sel];
       setShown(next);
     }
 
@@ -93,7 +91,8 @@ export default function FilterChips({
   useEffect(() => {
     if (!open) return;
     function onDown(e: PointerEvent) {
-      if (!moreRef.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!moreRef.current?.contains(t) && !menuRef.current?.contains(t)) setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key !== 'Escape') return;
@@ -118,7 +117,7 @@ export default function FilterChips({
       aria-pressed={selected === c.key}
       onClick={() => onSelect(selected === c.key ? null : c.key)}
     >
-      <span className="pj-chip-l">{c.label}</span> <span className="pj-chip-n">{c.count}</span>
+      {c.label} <span className="pj-chip-n">{c.count}</span>
     </button>
   );
   const all = (
@@ -126,6 +125,30 @@ export default function FilterChips({
       All <span className="pj-chip-n">{total}</span>
     </button>
   );
+
+  // On phones the menu sits outside the scrolling row, which would otherwise clip it, and opens
+  // under the row at its full width. Wider screens keep it beside the "+ N more" button.
+  const menu = open ? (
+    <div
+      ref={menuRef}
+      className={
+        'pj-more-menu' + (isPhone ? ' pj-more-menu-phone' : (moreRef.current?.offsetLeft ?? 0) < 260 ? ' from-left' : '')
+      }
+    >
+      {hidden.map((c) => (
+        <button
+          key={c.key}
+          onClick={() => {
+            setOpen(false);
+            onSelect(c.key);
+          }}
+        >
+          <span>{c.label}</span>
+          <span className="pj-chip-n">{c.count}</span>
+        </button>
+      ))}
+    </div>
+  ) : null;
 
   return (
     <div className="pj-chips-wrap">
@@ -142,26 +165,12 @@ export default function FilterChips({
             <button className="pj-chip" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
               + {hidden.length} more <span aria-hidden="true">▾</span>
             </button>
-            {open ? (
-              // Opens leftwards, unless the button sits too near the left edge for that.
-              <div className={'pj-more-menu' + ((moreRef.current?.offsetLeft ?? 0) < 260 ? ' from-left' : '')}>
-                {hidden.map((c) => (
-                  <button
-                    key={c.key}
-                    onClick={() => {
-                      setOpen(false);
-                      onSelect(c.key);
-                    }}
-                  >
-                    <span>{c.label}</span>
-                    <span className="pj-chip-n">{c.count}</span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
+            {/* Opens leftwards, unless the button sits too near the left edge for that. */}
+            {isPhone ? null : menu}
           </div>
         ) : null}
       </div>
+      {isPhone && hidden.length > 0 ? menu : null}
     </div>
   );
 }
