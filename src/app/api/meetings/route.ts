@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createRecord, getWriteIdentity, recordExists, ReauthRequired, type RecordValue } from '@/lib/corteza-write';
+import { createRecord, getWriteIdentity, recordExists, ReauthRequired, type RecordValue, reauthResponse } from '@/lib/corteza-write';
 
 // Schedules a new Meeting for an org. Members only: a visitor who isn't signed in is
 // turned away here, and Corteza's own record permissions decide which members may create one.
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest) {
     const id = await createRecord(identity, MEETING_MODULE_ID, values);
     return NextResponse.json({ ok: true, id }, { headers: { 'cache-control': 'no-store' } });
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/meetings] create failed:', e);
     return fail('Could not create the meeting. You may not have permission to schedule meetings here.', 502);
   }

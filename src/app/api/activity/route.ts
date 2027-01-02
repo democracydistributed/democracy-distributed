@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { findRecords, getWriteIdentity, readRecord, ReauthRequired } from '@/lib/corteza-write';
+import { findRecords, getWriteIdentity, readRecord, ReauthRequired, reauthResponse } from '@/lib/corteza-write';
 import { SUGGESTION_MODULE_ID } from '@/lib/votes-server';
 import { suggestionHeadline } from '@/lib/text';
 import type { ActivityData, ActivityEvent, ActivityMeeting, AgendaEntry } from '@/lib/activity';
@@ -123,7 +123,7 @@ export async function GET(req: NextRequest) {
     };
     return NextResponse.json(data, { headers: { 'cache-control': 'no-store' } });
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/activity] failed:', e);
     return fail('Something went wrong, please try again.', 502);
   }

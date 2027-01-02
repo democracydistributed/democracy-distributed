@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { signOut } from 'next-auth/react';
+import { memberFetch, useViewer } from '@/lib/viewer';
 import styles from './Member.module.css';
 
 // Shown on a member's page only to that member: the private extras (email, sign out).
@@ -9,16 +10,15 @@ import styles from './Member.module.css';
 // Whose page it is gets decided in the browser, from the visitor's own login.
 
 export default function OwnerBar({ handle }: { handle: string }) {
-  const [email, setEmail] = useState<string | null | undefined>(undefined);
+  const viewer = useViewer();
+  const [owner, setOwner] = useState(false);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
-        const me = await fetch('/api/me?brief=1', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null));
-        if (!alive || !me?.handle || me.handle.toLowerCase() !== handle.toLowerCase()) return;
-        const s = await fetch('/api/auth/session', { cache: 'no-store' }).then((r) => r.json());
-        if (alive) setEmail(s?.user?.email ?? null);
+        const me = await memberFetch('/api/me?brief=1').then((r) => (r.ok ? r.json() : null));
+        if (alive) setOwner(!!me?.handle && me.handle.toLowerCase() === handle.toLowerCase());
       } catch {
         /* not the owner, or couldn't tell: show nothing */
       }
@@ -28,7 +28,8 @@ export default function OwnerBar({ handle }: { handle: string }) {
     };
   }, [handle]);
 
-  if (email === undefined) return null;
+  if (!owner || !viewer) return null;
+  const { email } = viewer;
   return (
     <div className={styles.private}>
       <span>Only you see this{email ? ` · ${email}` : ''} · Signed in via Corteza</span>

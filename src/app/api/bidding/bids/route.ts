@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createRecord, getWriteIdentity, readRecord, ReauthRequired, type RecordValue } from '@/lib/corteza-write';
+import { createRecord, getWriteIdentity, readRecord, ReauthRequired, type RecordValue, reauthResponse } from '@/lib/corteza-write';
 import { BID_MODULE_ID, PROCUREMENT_REQUEST_MODULE_ID } from '@/lib/bidding-server';
 import { MEMBER_BID_TAG, safeUrl } from '@/lib/bidding';
 
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     if (e instanceof ReauthRequired) {
       console.warn('[api/bidding/bids] reauth required:', e.reason);
-      return fail(e.message, 401, { reauth: true });
+      return reauthResponse(e);
     }
     console.error('[api/bidding/bids] create failed:', e);
     return fail('Something went wrong, please try again.', 502);

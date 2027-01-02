@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { signIn } from 'next-auth/react';
-import { noteAuthStatus } from '@/lib/viewer';
+import { memberFetch } from '@/lib/viewer';
 import { useCallback, useEffect, useId, useState } from 'react';
 import {
   diffAmount,
@@ -210,7 +210,7 @@ function AddBidders({ r, projectId, onAdded, hasBids }: { r: RequestBox; project
       setShowSource(false);
     }
     setState({ step: 'checking' });
-    const me = await fetch('/api/me?brief=1', { cache: 'no-store' })
+    const me = await memberFetch('/api/me?brief=1')
       .then((res) => (res.ok ? res.json() : null))
       .catch(() => null);
     setState(me?.ok ? { step: 'form', handle: me.handle ?? null } : { step: 'signin' });
@@ -229,13 +229,12 @@ function AddBidders({ r, projectId, onAdded, hasBids }: { r: RequestBox; project
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch('/api/bidding/bids', {
+      const res = await memberFetch('/api/bidding/bids', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ projectId, requestId: r.id, name, price, source }),
       });
       const data = await res.json().catch(() => null);
-      noteAuthStatus(res);
       if (res.status === 401) {
         setState({ step: 'signin' });
         return;
@@ -463,7 +462,7 @@ export default function Bidding({
     let live = true;
     // A reload keeps the current boxes on screen (and any open form's message) until the new answer comes.
     if (version === 0) setRequests(null);
-    fetch(`/api/bidding?projectId=${encodeURIComponent(projectId)}`, { cache: 'no-store' })
+    memberFetch(`/api/bidding?projectId=${encodeURIComponent(projectId)}`)
       .then((r) => (r.ok ? (r.json() as Promise<BiddingResponse>) : null))
       .then((d) => live && (d || version === 0) && setRequests(d?.requests ?? []))
       .catch(() => live && version === 0 && setRequests([]));

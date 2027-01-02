@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getWriteIdentity, readRecord, ReauthRequired } from '@/lib/corteza-write';
+import { getWriteIdentity, readRecord, ReauthRequired, reauthResponse } from '@/lib/corteza-write';
 import { getAnonId } from '@/lib/anon-id';
 import { changeVote, createVote, findMyVote, SUGGESTION_MODULE_ID, type Vote } from '@/lib/votes-server';
 
@@ -55,7 +55,7 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     if (e instanceof ReauthRequired) {
       console.warn('[api/suggestions/vote] reauth required:', e.reason);
-      return fail(e.message, 401, { reauth: true });
+      return reauthResponse(e);
     }
     console.error('[api/suggestions/vote] failed:', e);
     return fail('Something went wrong, please try again.', 502);

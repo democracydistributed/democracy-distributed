@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getWriteIdentity, ReauthRequired } from '@/lib/corteza-write';
+import { getWriteIdentity, ReauthRequired, reauthResponse } from '@/lib/corteza-write';
 import type { Member } from '@/lib/notifications-server';
 
 // Shared by the notification routes: signed-in members only, never cached. A visitor who isn't
@@ -16,7 +16,7 @@ export async function asMember(req: NextRequest, what: string, run: (member: Mem
     const body = await run(identity as Member);
     return body ? NextResponse.json({ ok: true, ...body }, { headers }) : fail('That notification no longer exists.', 404);
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error(`[api/notifications] ${what} failed:`, e);
     return fail('Something went wrong, please try again.', 502);
   }

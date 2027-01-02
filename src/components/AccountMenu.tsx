@@ -5,7 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { signIn, signOut } from 'next-auth/react';
 import { useTheme } from '@/context/ThemeContext';
 import NotificationBell from './NotificationBell';
-import { useViewer, type Viewer } from '@/lib/viewer';
+import { memberFetch, useViewer, type Viewer } from '@/lib/viewer';
 import styles from './AccountMenu.module.css';
 
 // The avatar in the nav and the menu it opens: who you are, a link to your account,
@@ -57,7 +57,7 @@ export default function AccountMenu() {
     }
     if (knownHandle !== undefined) return;
     let alive = true;
-    fetch('/api/me?brief=1', { cache: 'no-store' })
+    memberFetch('/api/me?brief=1')
       .then((r) => (r.ok ? r.json() : null))
       .catch(() => null)
       .then((me) => {

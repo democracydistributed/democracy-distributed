@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { memberFetch } from '@/lib/viewer';
 import { useEffect, useState } from 'react';
 import { signIn } from 'next-auth/react';
 import MemberActivity from './MemberActivity';
@@ -23,7 +24,7 @@ export default function AccountActivity() {
 
   useEffect(() => {
     let alive = true;
-    fetch('/api/me', { cache: 'no-store' })
+    memberFetch('/api/me')
       .then(async (r) => {
         const data = await r.json().catch(() => null);
         if (!alive) return;

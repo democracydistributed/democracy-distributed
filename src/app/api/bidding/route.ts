@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getAnonymousToken, getWriteIdentity, ReauthRequired, type WriteIdentity } from '@/lib/corteza-write';
+import { getWriteIdentity, reauthResponse, ReauthRequired } from '@/lib/corteza-write';
 import { getProjectBidding, isBidAdmin } from '@/lib/bidding-server';
 
 // One project's bidding: its procurement requests and their bids, read only.
@@ -15,19 +15,12 @@ export async function GET(req: NextRequest) {
   if (!/^\d{1,20}$/.test(projectId)) return NextResponse.json({ error: 'Unknown project' }, { status: 400, headers });
 
   try {
-    // A signed-in member's login may have lapsed; this is public data, so read it as a visitor
-    // would rather than failing the whole page.
-    let identity: WriteIdentity;
-    try {
-      identity = await getWriteIdentity(req);
-    } catch (e) {
-      if (!(e instanceof ReauthRequired)) throw e;
-      identity = { kind: 'anonymous', token: await getAnonymousToken() };
-    }
+    const identity = await getWriteIdentity(req);
     const admin = await isBidAdmin(identity).catch(() => false);
     const requests = await getProjectBidding(identity, projectId, admin);
     return NextResponse.json({ requests }, { headers });
   } catch (e) {
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/bidding] read failed:', e);
     return NextResponse.json({ error: 'Could not load bidding information' }, { status: 502, headers });
   }

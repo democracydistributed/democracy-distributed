@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getWriteIdentity, readRecord, ReauthRequired, updateRecord } from '@/lib/corteza-write';
+import { getWriteIdentity, readRecord, ReauthRequired, updateRecord, reauthResponse } from '@/lib/corteza-write';
 import { SUGGESTION_MODULE_ID } from '@/lib/votes-server';
 import { loadDepartments } from '@/lib/suggestion-departments';
 
@@ -50,7 +50,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
     return NextResponse.json({ ok: true, department: team.name, departmentId: team.id }, { headers: { 'cache-control': 'no-store' } });
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/suggestions/:id] set team failed:', e);
     return fail('Could not save the team, please try again.', 502);
   }
