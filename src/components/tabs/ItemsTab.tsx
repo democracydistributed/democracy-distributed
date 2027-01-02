@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import ListControls from '../ListControls';
 import { fetchItems } from '@/lib/api';
 import { fmtItemDate, stripHtml } from '@/lib/text';
 import type { Item } from '@/lib/types';
@@ -129,12 +130,13 @@ export default function ItemsTab({ orgId, isCommunity = false }: { orgId: string
     { id: 'decided', label: 'Decided' },
     ...(counts.none > 0 ? [{ id: 'none' as View, label: 'No status' }] : []),
   ];
-  const intro =
-    view === 'open'
+  // Each status's one-line explanation, shown under it in the Show menu.
+  const introOf = (v: View) =>
+    v === 'open'
       ? isCommunity
         ? 'Proposals still waiting for a decision. Read them, upvote the suggestions behind them, or answer their open questions.'
         : 'Items still waiting for a decision.'
-      : view === 'decided'
+      : v === 'decided'
         ? `${isCommunity ? 'Proposals' : 'Decisions'} that have been decided, and what was decided.`
         : `${isCommunity ? 'Proposals' : 'Items'} with no status recorded yet. Help fill it in.`;
   const shown = list.slice(0, visible);
@@ -142,41 +144,29 @@ export default function ItemsTab({ orgId, isCommunity = false }: { orgId: string
 
   return (
     <>
-      <div className="pj-tabs" role="tablist">
-        {views.map((v) => (
-          <button
-            key={v.id}
-            role="tab"
-            aria-selected={view === v.id}
-            className={'pj-tab' + (view === v.id ? ' on' : '')}
-            onClick={() => {
-              setView(v.id);
-              setType(null);
-            }}
-          >
-            {v.label} <span className="pj-chip-n">{counts[v.id]}</span>
-          </button>
-        ))}
-      </div>
-      <p className="items-intro">{intro}</p>
-      <div className="pj-toolbar">
-        <input
-          className="items-search"
-          type="search"
-          placeholder={`Search ${noun}s`}
-          aria-label={`Search ${noun}s`}
-          autoComplete="off"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <label className="pj-sort">
-          <span>Sort</span>
-          <select value={sort} aria-label={`Sort ${noun}s`} onChange={(e) => setSort(e.target.value as Sort)}>
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-          </select>
-        </label>
-      </div>
+      <ListControls
+        search={{ value: query, onChange: setQuery, placeholder: `Search ${noun}s`, label: `Search ${noun}s` }}
+        status={{
+          title: 'Show',
+          options: views.map((v) => ({ id: v.id, label: v.label, count: counts[v.id], hint: introOf(v.id) })),
+          value: view,
+          defaultValue: 'open',
+          onChange: (v) => {
+            setView(v);
+            setType(null);
+          },
+        }}
+        sort={{
+          title: 'Sort by',
+          options: [
+            { id: 'newest' as Sort, label: 'Newest' },
+            { id: 'oldest' as Sort, label: 'Oldest' },
+          ],
+          value: sort,
+          defaultValue: 'newest',
+          onChange: setSort,
+        }}
+      />
       {chips.length > 0 ? (
         <div className="pj-chips" role="group" aria-label="Filter by type">
           <button className={'pj-chip' + (type === null ? ' on' : '')} aria-pressed={type === null} onClick={() => setType(null)}>

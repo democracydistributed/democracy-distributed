@@ -10,6 +10,7 @@ import type { Project, ProjectTask, ProjectsResponse } from '@/lib/types';
 import Bidding, { useBiddingSummaries } from '../Bidding';
 import Comments from '../Comments';
 import FilterChips from '../FilterChips';
+import ListControls from '../ListControls';
 import PanelMetaRow, { PanelTag } from '../PanelMetaRow';
 import { StartDate, awardedAmount } from '../ProjectFacts';
 import TraceBubble from '../TraceBubble';
@@ -638,53 +639,38 @@ export default function ProjectsTab({ orgId, fmt, isCommunity = false }: { orgId
 
   return (
     <>
-      <div className="pj-tabs" role="tablist">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            role="tab"
-            aria-selected={view === v.id}
-            className={'pj-tab' + (view === v.id ? ' on' : '')}
-            onClick={() => {
-              setView(v.id);
-              setDomain(null);
-              setVisible(PAGE);
-            }}
-          >
-            {v.label} <span className="pj-chip-n">{tabCounts[v.id]}</span>
-          </button>
-        ))}
-      </div>
-      <div className="pj-toolbar pj-toolbar-projects">
-        <input
-          className="items-search"
-          type="search"
-          placeholder="Search projects"
-          aria-label="Search projects and tasks"
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
+      <ListControls
+        search={{
+          value: query,
+          onChange: (v) => {
+            setQuery(v);
             setVisible(PAGE);
-          }}
-        />
-        <label className="pj-sort">
-          <span>Sort</span>
-          <select
-            value={sort}
-            aria-label="Sort projects"
-            onChange={(e) => {
-              setSort(e.target.value as SortKey);
-              setVisible(PAGE);
-            }}
-          >
-            {SORTS.map((o) => (
-              <option key={o.id} value={o.id}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+          },
+          placeholder: 'Search projects',
+          label: 'Search projects and tasks',
+        }}
+        status={{
+          title: 'Show',
+          options: VIEWS.map((v) => ({ id: v.id, label: v.label, count: tabCounts[v.id] })),
+          value: view,
+          defaultValue: 'open',
+          onChange: (v) => {
+            setView(v);
+            setDomain(null);
+            setVisible(PAGE);
+          },
+        }}
+        sort={{
+          title: 'Sort by',
+          options: SORTS,
+          value: sort,
+          defaultValue: 'start',
+          onChange: (v) => {
+            setSort(v);
+            setVisible(PAGE);
+          },
+        }}
+      />
       {chips.length > 0 ? (
         <FilterChips
           label={isCommunity ? 'Filter by domain' : 'Filter by department or domain'}

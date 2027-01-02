@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { fetchSuggestions, postVote } from '@/lib/api';
 import { fmtRelativeTime, SHOW_SUGGESTION_STATUS, suggestionHeadline } from '@/lib/text';
 import type { Suggestion } from '@/lib/types';
+import ListControls from '../ListControls';
 import OrgSuggestionComposer from '../OrgSuggestionComposer';
 import SuggestionPanel from '../SuggestionPanel';
 import VoteControl from '../VoteControl';
@@ -44,6 +45,7 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
   const [view, setView] = useState<View>('open');
   // Team filter: null shows everything, otherwise only that team's suggestions.
   const [team, setTeam] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
   // The scores the list was last ordered by. Ordering reads these, not the live scores, so a
   // card doesn't jump away from under your cursor the moment you vote; it moves next time you
   // load the list or change the sort.
@@ -159,8 +161,11 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
     { id: 'dismissed', label: 'Dismissed' },
     ...(viewCounts.none > 0 ? [{ id: 'none' as View, label: 'No status' }] : []),
   ];
-  // Suggestions in the active status tab; the team pills count these.
-  const inView = everything.filter((s) => viewOf(s.status) === view);
+  // Suggestions in the chosen status that match the search; the team pills count these.
+  const q = query.trim().toLowerCase();
+  const matches = (s: Suggestion) =>
+    !q || [s.subject, s.text, s.author, s.department, s.category, s.ref].some((f) => (f ?? '').toLowerCase().includes(q));
+  const inView = everything.filter((s) => viewOf(s.status) === view && matches(s));
   // Pills for the teams that actually have suggestions, most first. Hidden when none are tagged yet.
   const teamCounts = new Map<string, number>();
   for (const s of inView) if (s.department) teamCounts.set(s.department, (teamCounts.get(s.department) ?? 0) + 1);
@@ -172,49 +177,27 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
   return (
     <>
       {!composerOpen ? (
-        <>
-          <div className="pj-tabs" role="tablist" aria-label="Filter by status">
-            {views.map((v) => (
-              <button
-                key={v.id}
-                type="button"
-                role="tab"
-                aria-selected={view === v.id}
-                className={'pj-tab' + (view === v.id ? ' on' : '')}
-                onClick={() => {
-                  setView(v.id);
-                  setTeam(null);
-                  setOpenKey(null);
-                }}
-              >
-                {v.label} <span className="pj-chip-n">{viewCounts[v.id]}</span>
-              </button>
-            ))}
-          </div>
-          <p className="items-intro">{VIEW_INTRO[view]}</p>
-        </>
-      ) : null}
-
-      {!composerOpen ? (
-        <div className="sugg-top">
-          <div className="sugg-count">
-            {list.length} suggestion{list.length === 1 ? '' : 's'}
-          </div>
-          <div className="sugg-top-actions">
-            {list.length > 1 ? (
-              <select className="sugg-sort" aria-label="Sort suggestions" value={sort} onChange={(e) => changeSort(e.target.value as SortMode)}>
-                {SORTS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            <button className="sugg-new-btn" onClick={() => setComposerOpen(true)}>
-              + New
+        <ListControls
+          search={{ value: query, onChange: setQuery, placeholder: 'Search suggestions', label: 'Search suggestions' }}
+          status={{
+            title: 'Show',
+            options: views.map((v) => ({ id: v.id, label: v.label, count: viewCounts[v.id], hint: VIEW_INTRO[v.id] })),
+            value: view,
+            defaultValue: 'open',
+            onChange: (v) => {
+              setView(v);
+              setTeam(null);
+              setOpenKey(null);
+            },
+          }}
+          sort={{ title: 'Sort by', options: SORTS.map((o) => ({ id: o.value, label: o.label })), value: sort, defaultValue: 'new', onChange: changeSort }}
+          action={
+            <button className="sugg-new-btn lc-new" aria-label="New suggestion" onClick={() => setComposerOpen(true)}>
+              <span aria-hidden="true">+</span>
+              <span className="lc-new-text" aria-hidden="true">New</span>
             </button>
-          </div>
-        </div>
+          }
+        />
       ) : null}
 
       {!composerOpen && teamPills.length > 0 ? (
@@ -250,7 +233,7 @@ export default function SuggestionsTab({ orgId }: { orgId: string }) {
         <div className="items-state">
           {everything.length === 0
             ? 'No suggestions yet — be the first.'
-            : team
+            : team || q
               ? 'No suggestions match those filters.'
               : `No ${views.find((v) => v.id === view)?.label.toLowerCase()} suggestions.`}
         </div>
