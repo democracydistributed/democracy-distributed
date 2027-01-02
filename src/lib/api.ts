@@ -17,7 +17,7 @@ export const ITEM_ENDPOINT = `${BASE}/item`;
 export const PROJECTS_ENDPOINT = `${BASE}/projects`;
 export const PROJECT_ENDPOINT = `${BASE}/project`;
 export const PEOPLE_ENDPOINT = `${BASE}/people`;
-export const SANKEY_ENDPOINT = `${BASE}/sankey`;
+export const SANKEY_ENDPOINT = '/api/sankey';
 export const PILOT_COUNTS_ENDPOINT = `${BASE}/pilot/counts`;
 export const PILOT_SIGNUP_ENDPOINT = `${BASE}/pilot/signup`;
 

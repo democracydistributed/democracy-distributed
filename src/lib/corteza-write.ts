@@ -417,6 +417,8 @@ export async function findAllRecords(
   query: string,
   sort?: string,
   pageSize = 200,
+  /** Fail, rather than return a short list, once more than this many records match. */
+  maxRecords = Infinity,
 ): Promise<FoundRecord[]> {
   const all: FoundRecord[] = [];
   let pageCursor: string | undefined;
@@ -428,6 +430,7 @@ export async function findAllRecords(
     const resp = await searchRaw(identity, moduleId, params);
     all.push(...((resp.set ?? []) as RawRecord[]).map(toFoundRecord));
     pageCursor = resp.filter?.nextPage || undefined;
+    if (all.length > maxRecords) throw new Error(`More than ${maxRecords} records match`);
   } while (pageCursor);
   return all;
 }
