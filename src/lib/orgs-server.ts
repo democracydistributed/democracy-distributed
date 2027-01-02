@@ -23,8 +23,16 @@ async function anonymous(): Promise<WriteIdentity> {
   return { kind: 'anonymous', token: await getAnonymousToken() };
 }
 
+/** Neither list is ever really empty, so an empty one means the read went wrong (an unreadable
+ *  answer, or the account lost access). Fail, so it isn't shown or cached as if it were true. */
+async function findSome(who: WriteIdentity, moduleId: string, query: string, what: string): Promise<FoundRecord[]> {
+  const records = await findAllRecords(who, moduleId, query, undefined, PAGE_SIZE);
+  if (!records.length) throw new Error(`Corteza returned no ${what}`);
+  return records;
+}
+
 function findPublicOrgs(who: WriteIdentity): Promise<FoundRecord[]> {
-  return findAllRecords(who, ORGANIZATION_MODULE_ID, 'Public = true', undefined, PAGE_SIZE);
+  return findSome(who, ORGANIZATION_MODULE_ID, 'Public = true', 'public organizations');
 }
 
 /** Just each public org's ID and name: no jurisdiction lookup needed. */
@@ -37,7 +45,7 @@ export async function loadOrgs(): Promise<OrgsResponse> {
   const who = await anonymous();
   const [records, jurisdictions] = await Promise.all([
     findPublicOrgs(who),
-    findAllRecords(who, JURISDICTION_MODULE_ID, '', undefined, PAGE_SIZE),
+    findSome(who, JURISDICTION_MODULE_ID, '', 'jurisdictions'),
   ]);
   const byId = new Map(jurisdictions.map((j) => [j.recordID, j.values]));
 
