@@ -12,6 +12,7 @@
 // implementations for the same kind of data.
 import { isCacheEnabled } from './gateway-proxy-cache';
 import { parseSankeyResponse } from './sankey';
+import { loadSankey } from './sankey-server';
 import type { ConstitutionRecordData, ItemRecordData, LedgerDetailData, OrgData, ProjectRecordData, ProjectsResponse, SankeyData, TraceData } from './types';
 
 const GATEWAY = 'https://app.democracydistributed.com/api/gateway';
@@ -82,7 +83,10 @@ export async function fetchProjectsServer(orgId: string): Promise<ProjectsRespon
 }
 
 export async function fetchSankeyServer(orgId: string): Promise<SankeyData> {
-  const res = await get(`${GATEWAY}/sankey?orgId=${encodeURIComponent(orgId)}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status} — ${res.statusText}`);
-  return parseSankeyResponse(await res.json());
+  // The error message is shown on the page, so the real one only goes to the server log.
+  const data = await loadSankey(orgId).catch((e) => {
+    console.error('[sankey] read failed:', e);
+    throw new Error('Could not load financial data');
+  });
+  return parseSankeyResponse(data);
 }

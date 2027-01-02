@@ -381,9 +381,15 @@ async function searchRaw(identity: WriteIdentity, moduleId: string, params: Reco
         lastError = new Error(`Record search failed (HTTP ${res.status})`);
         continue;
       }
-      const data = await res.json().catch(() => null);
+      // Only unreadable JSON is swallowed here; a body that stalls or drops is thrown and retried.
+      const data = await res.json().catch((e) => {
+        if (e instanceof SyntaxError) return null;
+        throw e;
+      });
       if (!res.ok || data?.error) throw new Error(data?.error?.message || `Record search failed (HTTP ${res.status})`);
-      return data?.response ?? {};
+      // A cut-off reply must never pass for "no records": callers would show short lists and wrong totals.
+      if (!data?.response) throw new TypeError('Record search returned an unreadable reply');
+      return data.response;
     } catch (e) {
       if (e instanceof ReauthRequired) throw e;
       lastError = e as Error;
@@ -417,6 +423,8 @@ export async function findAllRecords(
   query: string,
   sort?: string,
   pageSize = 200,
+  /** Fail, rather than return a short list, once more than this many records match. */
+  maxRecords = Infinity,
 ): Promise<FoundRecord[]> {
   const all: FoundRecord[] = [];
   let pageCursor: string | undefined;
@@ -428,6 +436,7 @@ export async function findAllRecords(
     const resp = await searchRaw(identity, moduleId, params);
     all.push(...((resp.set ?? []) as RawRecord[]).map(toFoundRecord));
     pageCursor = resp.filter?.nextPage || undefined;
+    if (all.length > maxRecords) throw new Error(`More than ${maxRecords} records match`);
   } while (pageCursor);
   return all;
 }
