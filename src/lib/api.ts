@@ -11,7 +11,7 @@ import type { CommentTarget, CommentsResponse, ItemRecordData, ItemsResponse, Me
 const BASE = '/api/gateway';
 
 export const TRACE_ENDPOINT = `${BASE}/trace`;
-export const ORGS_ENDPOINT = `${BASE}/orgs`;
+export const ORGS_ENDPOINT = '/api/orgs';
 export const ITEMS_ENDPOINT = '/api/items';
 export const ITEM_ENDPOINT = `${BASE}/item`;
 export const PROJECTS_ENDPOINT = `${BASE}/projects`;

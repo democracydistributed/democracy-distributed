@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import ContributePage from '@/components/ContributePage';
-import { fetchOrgServer, fetchOrgsServer } from '@/lib/server-api';
+import { loadOrgNames } from '@/lib/orgs-server';
+import { fetchOrgServer } from '@/lib/server-api';
 
 export const revalidate = 300;
 
@@ -18,9 +19,8 @@ const DD_GOV_ORG_NAME = 'DD Central Government';
 async function findGovOrgId(): Promise<string | null> {
   const byId = await fetchOrgServer(DD_GOV_ORG_ID).catch(() => null);
   if (byId?.name) return DD_GOV_ORG_ID;
-  const orgs = await fetchOrgsServer().catch(() => null);
-  const gov = orgs?.orgs.find((o) => o.name === DD_GOV_ORG_NAME);
-  return gov?.orgId || gov?.id || null;
+  const orgs = await loadOrgNames().catch(() => null);
+  return orgs?.find((o) => o.name === DD_GOV_ORG_NAME)?.orgId ?? null;
 }
 
 export default async function Page() {

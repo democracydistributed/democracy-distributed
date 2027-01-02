@@ -11,8 +11,8 @@
 //   and deploys never touch the gateway for it.
 // - Each listed file is built only when first requested. The route
 //   (src/app/sitemaps/[file]/route.ts) keeps two things for a day in Next's
-//   data cache: the org ID list from /orgs (one entry shared by every file, so
-//   /orgs is fetched about once a day) and each file's URL list. Both are
+//   data cache: the org ID list (one entry shared by every file, so
+//   it is read about once a day) and each file's URL list. Both are
 //   cached by top-level unstable_cache calls in the route, not here: a cached
 //   call made inside another one is not cached in Next 14.
 // - Concurrent first requests on one server instance share one build.
@@ -20,13 +20,11 @@
 // - Any failed call fails the whole file, so a short list is never saved.
 //   Next keeps serving the last good copy and tries again on a later request.
 import { loadOrgItemIds } from './items-server';
+import { loadOrgNames } from './orgs-server';
 import { loadOrgProjectIds } from './projects-server';
 import { SITE_URL } from './site';
-import type { OrgsResponse } from './types';
 
-const GATEWAY = 'https://app.democracydistributed.com/api/gateway';
-
-/** How long a sitemap file and its gateway data are kept, in seconds (1 day). */
+/** How long a sitemap file and its data are kept, in seconds (1 day). */
 export const SITEMAP_REVALIDATE_SECONDS = 86400;
 
 /** Orgs' items and projects are split across this many files. */
@@ -46,20 +44,10 @@ export function sitemapFileNames(): string[] {
   return [ORGS_FILE, ...Array.from({ length: RECORD_FILE_COUNT }, (_, n) => recordFileName(n))];
 }
 
-/** Gateway GET. Throws on any failure. Caching is done by the route (see the note at the top). */
-async function gatewayGet<T>(path: string): Promise<T> {
-  const res = await fetch(`${GATEWAY}${path}`, { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Gateway ${path} answered HTTP ${res.status}`);
-  const raw = await res.json();
-  return (typeof raw === 'string' ? JSON.parse(raw) : raw) as T;
-}
-
-/** All org IDs from /orgs, in the order the gateway returns them. */
+/** All public org IDs, in the order Corteza returns them. Throws on any failure. Caching is
+ *  done by the route (see the note at the top). */
 export async function fetchSitemapOrgIds(): Promise<string[]> {
-  const data = await gatewayGet<OrgsResponse | OrgsResponse['orgs']>('/orgs');
-  const orgs = Array.isArray(data) ? data : data?.orgs;
-  if (!Array.isArray(orgs)) throw new Error('Gateway /orgs: unexpected response shape');
-  return orgs.map((o) => o.orgId || o.id).filter((id): id is string => Boolean(id));
+  return (await loadOrgNames()).map((o) => o.orgId);
 }
 
 /** Item and project page URLs for one org. */

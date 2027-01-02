@@ -2,8 +2,8 @@
 //
 // What is kept, and for how long (all in Next's data cache, shared by every
 // Vercel instance):
-// - The org ID list from the gateway's /orgs: one entry for all 21 files, kept
-//   for a day. /orgs is slow (about 40 s), so it must not run once per file.
+// - The list of public org IDs: one entry for all 21 files, kept
+//   for a day, so it is not read once per file.
 // - Each records file's URL list, keyed by the file number, kept for a day.
 // After a day the old entry is still served while a new one is built in the
 // background; if that build fails, the old entry stays, so a failed build never
@@ -12,11 +12,11 @@
 // Both caches are top-level unstable_cache calls made one after the other here.
 // They must not be nested: in Next 14, a cached call (or a fetch) made inside
 // another unstable_cache callback is not cached, which is how an earlier
-// version ended up fetching /orgs once per file.
+// version ended up fetching the org list once per file.
 //
 // Concurrent requests on the same server instance share builds in progress
 // (inFlight below): requests for the same file share one build, and all files
-// being built at once share one /orgs call, so a crawler asking for every file
+// being built at once share one org list read, so a crawler asking for every file
 // together does not multiply the Corteza calls. Separate Vercel instances can still each
 // build once; the CDN header below makes that rare after the first success.
 //
@@ -77,7 +77,7 @@ function shared(key: string, build: () => Promise<string[]>): Promise<string[]> 
   return p;
 }
 
-/** The org ID list, shared by every file being built at the same moment on this instance (one /orgs call, not one per file). */
+/** The org ID list, shared by every file being built at the same moment on this instance (one read, not one per file). */
 const sharedOrgIds = (): Promise<string[]> => shared('org-ids', () => cachedOrgIds());
 
 /** Let Vercel's edge answer repeat requests for an hour, and serve a stale copy while it refreshes. */

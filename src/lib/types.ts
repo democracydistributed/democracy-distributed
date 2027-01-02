@@ -98,7 +98,7 @@ export interface DrawerTraceFrame {
 
 export type DrawerFrame = DrawerCategoryFrame | DrawerTraceFrame;
 
-/** A single org as returned by the /orgs list endpoint. */
+/** A single org in the /api/orgs list. */
 export interface OrgSummary {
   orgId?: string;
   id?: string;
@@ -112,7 +112,7 @@ export interface OrgSummary {
   province?: string;
   state?: string;
   country?: string;
-  /** From /orgs: 'community' (native: Community Group, DD Government), else 'government' (observed). */
+  /** From /api/orgs: 'community' (native: Community Group, DD Government), else 'government' (observed). */
   category?: 'government' | 'community';
   /** Province / state / union territory, walked up from the org's Jurisdiction. */
   region?: string | null;
