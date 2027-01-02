@@ -126,7 +126,7 @@ export interface OrgsResponse {
   orgs: OrgSummary[];
 }
 
-/** An item (agenda item / decision) from the /items endpoint. */
+/** An item (agenda item / decision) from /api/items. */
 export interface Item {
   itemId?: string;
   itemNumber?: string;
@@ -134,7 +134,7 @@ export interface Item {
   type?: string;
   date?: string;
   description?: string;
-  /** Item.Status (IM-17). Missing until the /items gateway sends it. */
+  /** Item.Status (IM-17). Null when none is recorded. */
   status?: string | null;
 }
 

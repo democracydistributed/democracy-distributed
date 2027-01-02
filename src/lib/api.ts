@@ -12,7 +12,7 @@ const BASE = '/api/gateway';
 
 export const TRACE_ENDPOINT = `${BASE}/trace`;
 export const ORGS_ENDPOINT = `${BASE}/orgs`;
-export const ITEMS_ENDPOINT = `${BASE}/items`;
+export const ITEMS_ENDPOINT = '/api/items';
 export const ITEM_ENDPOINT = `${BASE}/item`;
 export const PROJECTS_ENDPOINT = `${BASE}/projects`;
 export const PROJECT_ENDPOINT = `${BASE}/project`;

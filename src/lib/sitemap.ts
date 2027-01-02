@@ -19,9 +19,10 @@
 // - Records are fetched a couple of orgs at a time, never all at once.
 // - Any failed call fails the whole file, so a short list is never saved.
 //   Next keeps serving the last good copy and tries again on a later request.
+import { loadOrgItemIds } from './items-server';
 import { loadOrgProjectIds } from './projects-server';
 import { SITE_URL } from './site';
-import type { ItemsResponse, OrgsResponse } from './types';
+import type { OrgsResponse } from './types';
 
 const GATEWAY = 'https://app.democracydistributed.com/api/gateway';
 
@@ -63,16 +64,14 @@ export async function fetchSitemapOrgIds(): Promise<string[]> {
 
 /** Item and project page URLs for one org. */
 async function recordUrlsForOrg(orgId: string): Promise<string[]> {
-  const q = `?orgId=${encodeURIComponent(orgId)}`;
   // One org at a time per slot: items first, then projects, so each slot holds
-  // at most one call. Project IDs come straight from Corteza's REST API (no
-  // gateway workflow); this file is itself kept for a day, so that read runs
-  // about once a day per org.
-  const items = await gatewayGet<ItemsResponse>(`/items${q}`);
+  // at most one call. Both come straight from Corteza's REST API (no gateway
+  // workflow); this file is itself kept for a day, so that read runs about once
+  // a day per org.
+  const itemIds = await loadOrgItemIds(orgId);
   const projectIds = await loadOrgProjectIds(orgId);
-  if (!Array.isArray(items?.items)) throw new Error(`Gateway /items${q}: unexpected response shape`);
   return [
-    ...items.items.filter((i) => i.itemId).map((i) => `${SITE_URL}/item/${i.itemId}`),
+    ...itemIds.map((id) => `${SITE_URL}/item/${id}`),
     ...projectIds.map((id) => `${SITE_URL}/project/${id}`),
   ];
 }
