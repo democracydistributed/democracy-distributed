@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createRecord, findRecords, getWriteIdentity, recordExists, ReauthRequired, type RecordValue } from '@/lib/corteza-write';
+import { createRecord, findRecords, getWriteIdentity, recordExists, ReauthRequired, type RecordValue, reauthResponse } from '@/lib/corteza-write';
 import { authorLabel } from '@/lib/reactions-server';
 import { getAnonId, peekAnonId } from '@/lib/anon-id';
 import { createVote, findMyVotes, SUGGESTION_MODULE_ID } from '@/lib/votes-server';
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     if (e instanceof ReauthRequired) {
       console.warn('[api/suggestions] reauth required:', e.reason);
-      return fail(e.message, 401, { reauth: true });
+      return reauthResponse(e);
     }
     console.error('[api/suggestions] create failed:', e);
     return fail('Something went wrong, please try again.', 502);
@@ -196,7 +196,7 @@ export async function GET(req: NextRequest) {
     );
     return NextResponse.json({ suggestions, total: suggestions.length }, { headers: { 'cache-control': 'no-store' } });
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/suggestions] list failed:', e);
     return fail('Something went wrong, please try again.', 502);
   }

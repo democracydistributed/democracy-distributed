@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createRecord, getAnonymousUserId, getWriteIdentity, recordExists, ReauthRequired, type RecordValue, type WriteIdentity } from '@/lib/corteza-write';
+import { createRecord, getAnonymousUserId, getWriteIdentity, recordExists, ReauthRequired, type RecordValue, type WriteIdentity, reauthResponse } from '@/lib/corteza-write';
 import { COMMENTS_MODULE_ID, findComments, hasOneTarget, parseCommentText, parseTargetType, TARGETS } from '@/lib/comments-server';
 import { memberLabel } from '@/lib/creator-label';
 import { listMembers } from '@/lib/members-server';
@@ -73,7 +73,7 @@ export async function GET(req: NextRequest) {
     const viewer = { name: myId ? await labelFor(myId) : null };
     return NextResponse.json({ comments, viewer }, { headers });
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/comments] list failed:', e);
     return fail('Could not load the comments, please try again.', 502);
   }
@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
     const id = await createRecord(identity, COMMENTS_MODULE_ID, values);
     return NextResponse.json({ ok: true, id }, { headers });
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/comments] create failed:', e);
     return fail('Could not post your comment, please try again.', 502);
   }

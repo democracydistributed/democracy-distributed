@@ -1,4 +1,4 @@
-import { memberHeaders, noteAuthStatus } from './viewer';
+import { memberFetch } from './viewer';
 // Gateway endpoints + typed fetch helpers.
 //
 // These are RELATIVE paths that hit our own origin and are proxied to the live
@@ -32,12 +32,8 @@ export const TORONTO_ORG_ID = '406019364987666433';
  *  a gateway response on top of that, or it can end up replaying a response from long
  *  before the proxy's own cache (if any) would have expired. This bit us once already
  *  (see git history on fetchSuggestions) when only one endpoint had this set explicitly. */
-async function gatewayFetch(url: string, init?: RequestInit): Promise<Response> {
-  const write = !!init?.method && init.method !== 'GET';
-  const res = await fetch(url, { ...init, headers: write ? { ...init.headers, ...memberHeaders() } : init?.headers, cache: 'no-store' });
-  // A 401 from any of our routes (the notification bell's check included) may mean the login ended.
-  noteAuthStatus(res);
-  return res;
+function gatewayFetch(url: string, init?: RequestInit): Promise<Response> {
+  return memberFetch(url, init);
 }
 
 export async function fetchTrace(ledgerId: string): Promise<TraceData> {
@@ -328,7 +324,7 @@ export interface ReactionSummary {
 export async function fetchReactionSummary(t: ReactionTarget): Promise<ReactionSummary> {
   const qs = new URLSearchParams({ orgId: t.orgId, relatedTo: t.relatedTo });
   if (t.year !== null) qs.set('year', String(t.year));
-  const res = await fetch(`/api/reactions/summary?${qs}`, { cache: 'no-store' });
+  const res = await gatewayFetch(`/api/reactions/summary?${qs}`);
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
   return { total: data.total, counts: data.counts, latest: data.latest, mine: data.mine ?? null };

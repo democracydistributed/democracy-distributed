@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getWriteIdentity, lookupUserHandle, ReauthRequired } from '@/lib/corteza-write';
+import { getWriteIdentity, lookupUserHandle, ReauthRequired, reauthResponse } from '@/lib/corteza-write';
 import { isPublicHandle, loadMemberActivity } from '@/lib/member-activity';
 
 // The signed-in member's own activity, for the account page. Never cached, and never
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
       { headers: { 'cache-control': 'no-store' } },
     );
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/me] failed:', e);
     return fail('Something went wrong, please try again.', 502);
   }

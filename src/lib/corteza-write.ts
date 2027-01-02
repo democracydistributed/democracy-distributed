@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { encode, getToken, type JWT } from 'next-auth/jwt';
-import type { NextRequest } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 
 // Server-side write helpers for Corteza's compose REST API.
 //
@@ -9,8 +9,9 @@ import type { NextRequest } from 'next/server';
 // (see Documentation/feedback-write-path-spec_v4.md §2). Kept generic — not
 // Suggestion-specific — so /pilot/signup and future write routes reuse it.
 //
-// A write route needs exactly one call: `const identity = await getWriteIdentity(req)`.
-// Token renewal and saving the login cookie happen in here, never in the route.
+// A write route needs `const identity = await getWriteIdentity(req)`, and `reauthResponse(e)`
+// for a caught ReauthRequired. Only /api/viewer renews an expired token and saves the login
+// cookie; every other route asks the browser to go through it first (RenewRequired).
 //
 // Only call this from a Route Handler or Server Action: renewal saves the login
 // cookie via cookies().set(), which Next.js only allows there. It also reads the
@@ -22,7 +23,7 @@ const CORTEZA = 'https://app.democracydistributed.com';
 export const DD_NAMESPACE_ID = '375482071595876355';
 
 /** `userId` is the member's Corteza user ID (the login's `sub`), used to find records they created. */
-export type WriteIdentity = { kind: 'member'; token: string; userId?: string } | { kind: 'anonymous'; token: string };
+export type WriteIdentity = { kind: 'member'; token: string; userId?: string; expiresAt?: number } | { kind: 'anonymous'; token: string };
 
 export class ReauthRequired extends Error {
   /** Why — for server logs only, never shown to the user. */
@@ -31,6 +32,23 @@ export class ReauthRequired extends Error {
     super('Your login has expired, please log in again.');
     this.reason = reason;
   }
+}
+
+/** The member's token is due for renewal, which this route doesn't do. Thrown before anything is
+ *  read or written, so the browser can renew through /api/viewer and safely send the request again. */
+export class RenewRequired extends ReauthRequired {
+  constructor() {
+    super('member token due for renewal');
+    this.message = 'Please check you are still signed in, then try again.';
+  }
+}
+
+/** The 401 for a ReauthRequired. Only RenewRequired carries the header the browser retries on
+ *  (see RENEW_HEADER in lib/viewer.ts). */
+export function reauthResponse(e: ReauthRequired) {
+  const headers: Record<string, string> = { 'cache-control': 'no-store' };
+  if (e instanceof RenewRequired) headers['x-dd-renew'] = '1';
+  return NextResponse.json({ ok: false, error: e.message, reauth: true }, { status: 401, headers });
 }
 
 // ---- Anonymous service-account token (client_credentials) ----
@@ -82,15 +100,16 @@ export async function getAnonymousUserId(): Promise<string> {
 // ---- Identity resolution ----
 
 /** Returns the member's own Corteza token if they're logged in, otherwise the
- *  anonymous service account's. Renews an expired member token and saves it back
- *  into the login cookie. If Corteza refuses to renew it, the login is ended: a
- *  read (GET) carries on as a signed-out visitor, while a write throws
- *  ReauthRequired rather than quietly posting as anonymous under their nose.
+ *  anonymous service account's. If the member's token is due for renewal this throws
+ *  RenewRequired, unless `renew` is set (only /api/viewer sets it). Then it renews and
+ *  saves the new token into the login cookie. If Corteza refuses, the login is ended: a
+ *  GET carries on as a signed-out visitor, while a write throws ReauthRequired rather
+ *  than quietly posting as anonymous under their nose.
  *
  *  Reads the token with getToken() rather than auth(): auth() only returns what
  *  the session callback returns, and putting the token there would also expose
  *  it to the browser at /api/auth/session (spec §5a). */
-export async function getWriteIdentity(req: NextRequest): Promise<WriteIdentity> {
+export async function getWriteIdentity(req: NextRequest, { renew = false } = {}): Promise<WriteIdentity> {
   const jwt = await getToken({
     req,
     secret: process.env.AUTH_SECRET,
@@ -109,17 +128,18 @@ export async function getWriteIdentity(req: NextRequest): Promise<WriteIdentity>
     // Corteza access tokens last 2h while the website login lasts 30 days, so an
     // expired token is normal for a returning member.
     if (jwt.expiresAt && Date.now() / 1000 >= jwt.expiresAt - 30) {
+      if (!renew) throw new RenewRequired();
       try {
         const renewed = await renewOnce(jwt, req);
         const token = renewed.accessToken as string;
-        return { kind: 'member', token, userId: userIdFor(token, renewed.sub) };
+        return { kind: 'member', token, userId: userIdFor(token, renewed.sub), expiresAt: renewed.expiresAt as number };
       } catch (e) {
         if (!(e instanceof ReauthRequired) || req.method !== 'GET') throw e;
         console.warn('[corteza] login ended, reading as a visitor:', e.reason);
         return { kind: 'anonymous', token: await getAnonymousToken() };
       }
     }
-    return { kind: 'member', token: jwt.accessToken, userId: userIdFor(jwt.accessToken, jwt.sub) };
+    return { kind: 'member', token: jwt.accessToken, userId: userIdFor(jwt.accessToken, jwt.sub), expiresAt: jwt.expiresAt };
   }
   return { kind: 'anonymous', token: await getAnonymousToken() };
 }
@@ -146,9 +166,11 @@ function userIdFor(accessToken: string, fallback?: string): string | undefined {
 // tokens as single-use, a renewal there would use up the old refresh token
 // without storing the new one, silently breaking the login.
 
-// Requests that arrive together for the same login share one renewal instead of
-// each spending the (possibly single-use) refresh token. Per server instance only;
-// a collision across instances just means that member logs in again.
+// Corteza's refresh tokens are single-use: renewing deletes the old one (and the old
+// access token), and a second request spending it is refused. So only /api/viewer
+// renews, and the browser sends those calls one at a time (see lib/viewer.ts), which
+// holds however many server instances there are. The map below is a second guard for
+// requests that reach one instance together anyway.
 const inFlight = new Map<string, Promise<JWT>>();
 
 async function renewOnce(jwt: JWT, req: NextRequest): Promise<JWT> {
@@ -228,9 +250,12 @@ function clearSessionCookies() {
 
 /** Corteza refused a member's token before it was due to expire — e.g. the member
  *  was disabled or their sessions were revoked in Corteza admin. End the website
- *  login too, so they aren't left looking signed in with every write failing. */
-function rejectedMemberToken(when: string): never {
-  clearSessionCookies();
+ *  login too, so they aren't left looking signed in with every write failing.
+ *
+ *  Close to expiry the cookie is left alone: a renewal running alongside this request
+ *  removes the old access token, and clearing here could wipe out the new login. */
+function rejectedMemberToken(identity: { expiresAt?: number }, when: string): never {
+  if (!identity.expiresAt || identity.expiresAt - Date.now() / 1000 > 120) clearSessionCookies();
   throw new ReauthRequired(`Corteza rejected member token (401) on ${when}`);
 }
 
@@ -276,7 +301,7 @@ export async function recordExists(identity: WriteIdentity, moduleId: string, re
     headers: { authorization: `Bearer ${identity.token}` },
     cache: 'no-store',
   });
-  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('read');
+  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken(identity, 'read');
   if (!res.ok) return false;
   const data = await res.json().catch(() => null);
   return !!data?.response?.recordID && !data?.error;
@@ -344,7 +369,7 @@ async function searchRaw(identity: WriteIdentity, moduleId: string, params: Reco
         cache: 'no-store',
         signal: AbortSignal.timeout(8000),
       });
-      if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('search');
+      if (res.status === 401 && identity.kind === 'member') rejectedMemberToken(identity, 'search');
       if (res.status === 401 && identity.kind === 'anonymous') {
         // The cached service-account token was refused (revoked, or the server restarted): mint a new one.
         anonToken = null;
@@ -414,7 +439,7 @@ export async function readFullRecord(identity: WriteIdentity, moduleId: string, 
     headers: { authorization: `Bearer ${identity.token}` },
     cache: 'no-store',
   });
-  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('read');
+  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken(identity, 'read');
   if (!res.ok) return null;
   const data = await res.json().catch(() => null);
   if (!data?.response?.recordID || data?.error) return null;
@@ -428,7 +453,7 @@ export async function deleteRecord(identity: WriteIdentity, moduleId: string, re
     headers: { authorization: `Bearer ${identity.token}` },
     cache: 'no-store',
   });
-  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('delete');
+  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken(identity, 'delete');
   const data = await res.json().catch(() => null);
   if (!res.ok || data?.error) throw new Error(describeError(data?.error, `Record delete failed (HTTP ${res.status})`));
 }
@@ -481,7 +506,7 @@ export async function updateRecord(identity: WriteIdentity, moduleId: string, re
     body: JSON.stringify({ values, ownedBy }),
     cache: 'no-store',
   });
-  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('update');
+  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken(identity, 'update');
   const data = await res.json().catch(() => null);
   if (!res.ok || data?.error) throw new Error(describeError(data?.error, `Record update failed (HTTP ${res.status})`));
 }
@@ -493,7 +518,7 @@ export async function readRecord(identity: WriteIdentity, moduleId: string, reco
     headers: { authorization: `Bearer ${identity.token}` },
     cache: 'no-store',
   });
-  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('read');
+  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken(identity, 'read');
   if (!res.ok) return null;
   const data = await res.json().catch(() => null);
   if (!data?.response?.recordID || data?.error) return null;
@@ -509,7 +534,7 @@ export async function createRecord(identity: WriteIdentity, moduleId: string, va
     body: JSON.stringify(meta ? { values, meta } : { values }),
     cache: 'no-store',
   });
-  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken('create');
+  if (res.status === 401 && identity.kind === 'member') rejectedMemberToken(identity, 'create');
   const data = await res.json().catch(() => null);
   // Corteza returns 200 with an `error` object for many failures, so check both.
   if (!res.ok || data?.error || !data?.response?.recordID) {

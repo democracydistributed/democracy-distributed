@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { deleteRecord, getWriteIdentity, readFullRecord, ReauthRequired, updateRecord } from '@/lib/corteza-write';
+import { deleteRecord, getWriteIdentity, readFullRecord, ReauthRequired, updateRecord, reauthResponse } from '@/lib/corteza-write';
 import { COMMENTS_MODULE_ID, hasOneTarget, parseCommentText, TARGETS } from '@/lib/comments-server';
 
 // Editing and deleting a comment. Signed-in members only: anonymous visitors share one
@@ -52,7 +52,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     await updateRecord(identity, COMMENTS_MODULE_ID, id, values);
     return NextResponse.json({ ok: true }, { headers });
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/comments/:id] edit failed:', e);
     return fail('Could not save your change, please try again.', 502);
   }
@@ -70,7 +70,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     await deleteRecord(identity, COMMENTS_MODULE_ID, id);
     return NextResponse.json({ ok: true }, { headers });
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/comments/:id] delete failed:', e);
     return fail('Could not delete the comment, please try again.', 502);
   }

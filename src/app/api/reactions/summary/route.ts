@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { countRecords, findRecords, getWriteIdentity, ReauthRequired } from '@/lib/corteza-write';
+import { countRecords, findRecords, getWriteIdentity, ReauthRequired, reauthResponse } from '@/lib/corteza-write';
 import { FEELINGS } from '@/lib/feelings';
 import { peekAnonId } from '@/lib/anon-id';
 import { authorLabel, findMine, itemQuery, parseTarget, REACTION_MODULE_ID } from '@/lib/reactions-server';
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
       { headers: { 'cache-control': 'no-store' } },
     );
   } catch (e) {
-    if (e instanceof ReauthRequired) return fail(e.message, 401, { reauth: true });
+    if (e instanceof ReauthRequired) return reauthResponse(e);
     console.error('[api/reactions/summary] failed:', e);
     return fail('Something went wrong, please try again.', 502);
   }

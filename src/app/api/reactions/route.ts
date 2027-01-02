@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createRecord, getWriteIdentity, ReauthRequired, updateRecord, type RecordValue } from '@/lib/corteza-write';
+import { createRecord, getWriteIdentity, ReauthRequired, updateRecord, type RecordValue, reauthResponse } from '@/lib/corteza-write';
 import { getAnonId } from '@/lib/anon-id';
 import { FEELINGS } from '@/lib/feelings';
 import { findMine, orgExists, parseTarget, reactionKey, REACTION_MODULE_ID, verifiedCategoryId } from '@/lib/reactions-server';
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
   } catch (e) {
     if (e instanceof ReauthRequired) {
       console.warn('[api/reactions] reauth required:', e.reason);
-      return fail(e.message, 401, { reauth: true });
+      return reauthResponse(e);
     }
     console.error('[api/reactions] save failed:', e);
     return fail('Something went wrong, please try again.', 502);
