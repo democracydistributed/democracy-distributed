@@ -381,9 +381,15 @@ async function searchRaw(identity: WriteIdentity, moduleId: string, params: Reco
         lastError = new Error(`Record search failed (HTTP ${res.status})`);
         continue;
       }
-      const data = await res.json().catch(() => null);
+      // Only unreadable JSON is swallowed here; a body that stalls or drops is thrown and retried.
+      const data = await res.json().catch((e) => {
+        if (e instanceof SyntaxError) return null;
+        throw e;
+      });
       if (!res.ok || data?.error) throw new Error(data?.error?.message || `Record search failed (HTTP ${res.status})`);
-      return data?.response ?? {};
+      // A cut-off reply must never pass for "no records": callers would show short lists and wrong totals.
+      if (!data?.response) throw new TypeError('Record search returned an unreadable reply');
+      return data.response;
     } catch (e) {
       if (e instanceof ReauthRequired) throw e;
       lastError = e as Error;

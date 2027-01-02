@@ -1,4 +1,4 @@
-import { findAllRecords, getAnonymousToken, type FoundRecord, type WriteIdentity } from './corteza-write';
+import { countRecords, findAllRecords, getAnonymousToken, type FoundRecord, type WriteIdentity } from './corteza-write';
 import { BUDGET_CATEGORY_MODULE_ID } from './reactions-server';
 import type { RawNode, SankeyData } from './types';
 
@@ -23,17 +23,48 @@ const PAGE_SIZE = 500;
 const IDS_PER_QUERY = 50;
 /** Far above any real org today. A chart bigger than this errors instead of loading forever. */
 const MAX_LEDGER_ROWS = 20000;
+/** Accounts holding more rows than this are searched by category instead, so rows with no
+ *  category don't slow the chart down or count towards the limit above. */
+const ACCOUNT_SEARCH_MAX_ROWS = 5000;
 
 const byRecordId = (a: FoundRecord, b: FoundRecord) =>
   a.recordID.length - b.recordID.length || (a.recordID < b.recordID ? -1 : a.recordID > b.recordID ? 1 : 0);
 
-async function findLedgerRows(who: WriteIdentity, field: string, ids: string[]): Promise<FoundRecord[]> {
-  const rows: FoundRecord[] = [];
+function idQueries(field: string, ids: string[]): string[] {
+  const queries: string[] = [];
   for (let i = 0; i < ids.length; i += IDS_PER_QUERY) {
-    const query = ids.slice(i, i + IDS_PER_QUERY).map((id) => `${field} = '${id}'`).join(' OR ');
-    rows.push(...(await findAllRecords(who, LEDGER_MODULE_ID, query, undefined, PAGE_SIZE, MAX_LEDGER_ROWS - rows.length)));
+    queries.push(ids.slice(i, i + IDS_PER_QUERY).map((id) => `${field} = '${id}'`).join(' OR '));
+  }
+  return queries;
+}
+
+async function findLedgerRows(
+  who: WriteIdentity,
+  field: string,
+  ids: string[],
+  keep: (r: FoundRecord) => boolean = () => true,
+): Promise<FoundRecord[]> {
+  const rows: FoundRecord[] = [];
+  for (const query of idQueries(field, ids)) {
+    const found = await findAllRecords(who, LEDGER_MODULE_ID, query, undefined, PAGE_SIZE, MAX_LEDGER_ROWS - rows.length);
+    rows.push(...found.filter(keep));
   }
   return rows.sort(byRecordId);
+}
+
+/** The Ledger rows the chart is built from. Either search gives the same chart as the
+ *  workflow's "(any category) AND (any account)" search, without the very long query. */
+async function loadLedger(who: WriteIdentity, categoryIds: string[], accountIds: string[]): Promise<FoundRecord[]> {
+  if (!accountIds.length) return findLedgerRows(who, 'Budget_Category', categoryIds);
+
+  let inAccounts = 0;
+  for (const query of idQueries('Treasury_Account', accountIds)) {
+    inAccounts += await countRecords(who, LEDGER_MODULE_ID, query);
+  }
+  if (inAccounts <= ACCOUNT_SEARCH_MAX_ROWS) return findLedgerRows(who, 'Treasury_Account', accountIds);
+
+  const accounts = new Set(accountIds);
+  return findLedgerRows(who, 'Budget_Category', categoryIds, (r) => accounts.has(r.values.Treasury_Account));
 }
 
 /** The chart tree from an org's category and Ledger records. */
@@ -125,10 +156,6 @@ export async function loadSankey(orgId: string): Promise<SankeyData> {
   ]);
   if (!categories.length) return buildSankey(orgId, [], []);
 
-  // Searching by account and matching categories here gives the same rows as the workflow's
-  // "(any category) AND (any account)" search, without the very long query.
-  const ledger = accounts.length
-    ? await findLedgerRows(who, 'Treasury_Account', accounts.map((a) => a.recordID))
-    : await findLedgerRows(who, 'Budget_Category', categories.map((c) => c.recordID));
+  const ledger = await loadLedger(who, categories.map((c) => c.recordID), accounts.map((a) => a.recordID));
   return buildSankey(orgId, categories, ledger);
 }
