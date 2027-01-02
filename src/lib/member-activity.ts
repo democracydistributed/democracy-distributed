@@ -1,5 +1,5 @@
 import { countRecords, findRecords, getAnonymousToken, readRecord, type WriteIdentity } from '@/lib/corteza-write';
-import { fetchOrgsServer } from '@/lib/server-api';
+import { loadOrgNames } from '@/lib/orgs-server';
 
 // A member's reputation: their score and the events behind it, for their page. Server-only.
 //
@@ -45,8 +45,8 @@ export function isPublicHandle(handle: string | null | undefined): handle is str
 
 async function orgNames(): Promise<Map<string, string>> {
   try {
-    const { orgs } = await fetchOrgsServer();
-    return new Map(orgs.flatMap((o) => (o.name && (o.orgId || o.id) ? [[(o.orgId || o.id) as string, o.name] as [string, string]] : [])));
+    const orgs = await loadOrgNames();
+    return new Map(orgs.flatMap((o) => (o.name ? [[o.orgId, o.name] as [string, string]] : [])));
   } catch {
     return new Map(); // events just lose their organization line rather than failing the page
   }
