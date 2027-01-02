@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Nav from './Nav';
 import Footer from './Footer';
 import PageHeader from './PageHeader';
@@ -14,12 +14,18 @@ import { useIsMobile } from '@/hooks/useIsMobile';
 import { useTabKeys } from '@/hooks/useTabKeys';
 import { detectScale, makeFmt } from '@/lib/format';
 import { defaultYear, filterByYear, listYears } from '@/lib/sankey';
+import { fetchSankey } from '@/lib/api';
+import { FinanceSummary, OrgSankeyContext, type SankeyResult } from './OrgSankeyStream';
 import type { OrgData, SankeyData } from '@/lib/types';
-import ItemsTab from './tabs/ItemsTab';
-import ProjectsTab from './tabs/ProjectsTab';
-import PeopleTab from './tabs/PeopleTab';
-import SuggestionsTab from './tabs/SuggestionsTab';
-import ActivityTab from './tabs/ActivityTab';
+
+// Tabs are split into their own chunks: a visitor downloads a tab's code only when
+// it's the tab they land on or the one they open, not all five up front. They still
+// render on the server when they're the landing tab.
+const ItemsTab = dynamic(() => import('./tabs/ItemsTab'));
+const ProjectsTab = dynamic(() => import('./tabs/ProjectsTab'));
+const PeopleTab = dynamic(() => import('./tabs/PeopleTab'));
+const SuggestionsTab = dynamic(() => import('./tabs/SuggestionsTab'));
+const ActivityTab = dynamic(() => import('./tabs/ActivityTab'));
 
 // D3 reads window during render, so keep the chart client-only.
 const SankeyChart = dynamic(() => import('./SankeyChart'), { ssr: false });
@@ -48,11 +54,17 @@ const COMMUNITY_TABS: { id: Tab; label: string }[] = [
 interface Props {
   orgId: string;
   initialOrg: OrgData | null;
-  initialSankey: SankeyData | null;
-  initialError: string | null;
+  /** Where the chart data comes from.
+   *  'stream': the server is fetching it and streams <SankeyDelivery> into `sankeySlot`.
+   *  'client': the server skipped it (a community org landing on another tab); this
+   *  component fetches it the first time Finances is opened. */
+  sankeyMode: 'stream' | 'client';
+  /** Server-rendered <Suspense><SankeyDelivery/></Suspense>, placed where the finance
+   *  summary goes. Only set when sankeyMode is 'stream'. */
+  sankeySlot?: ReactNode;
 }
 
-export default function OrgPage({ orgId, initialOrg, initialSankey, initialError }: Props) {
+export default function OrgPage({ orgId, initialOrg, sankeyMode, sankeySlot }: Props) {
   const { theme } = useTheme();
   const drawer = useDrawer();
   const isMobile = useIsMobile();
@@ -66,8 +78,10 @@ export default function OrgPage({ orgId, initialOrg, initialSankey, initialError
   // Tabs are lazy-loaded: a pane mounts (and fetches) only once visited.
   const [visited, setVisited] = useState<Set<Tab>>(() => new Set<Tab>([defaultTab]));
   const [org] = useState<OrgData | null>(initialOrg);
-  const [rawData] = useState<SankeyData | null>(initialSankey);
-  const [error] = useState<string | null>(initialError);
+  // Chart data arrives after the page is on screen: streamed from the server, or
+  // fetched here when Finances is first opened (see sankeyMode).
+  const [rawData, setRawData] = useState<SankeyData | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // 'DD Government' covers Democracy Distributed's own internal/POD-governed
   // bodies (e.g. DD Central Government) — those get the community layout
@@ -88,7 +102,26 @@ export default function OrgPage({ orgId, initialOrg, initialSankey, initialError
   // filterByYear). `year === null` only when there are no dated entries. Data without dated entries
   // (e.g. ?org=toronto demo data) yields no chips and is shown unfiltered.
   const years = useMemo(() => (rawData ? listYears(rawData) : []), [rawData]);
-  const [year, setYear] = useState<number | null>(() => (initialSankey ? defaultYear(initialSankey) : null));
+  const [year, setYear] = useState<number | null>(null);
+
+  const receiveSankey = useCallback((r: SankeyResult) => {
+    setRawData(r.data);
+    setError(r.error);
+    setYear(r.data ? defaultYear(r.data) : null);
+  }, []);
+
+  // 'client' mode: fetch once, the first time Finances is opened.
+  const sankeyRequested = useRef(false);
+  const financesVisited = visited.has('finances');
+  useEffect(() => {
+    if (sankeyMode !== 'client' || !financesVisited || sankeyRequested.current) return;
+    sankeyRequested.current = true;
+    fetchSankey(orgId)
+      .then((data) => receiveSankey({ data, error: null }))
+      .catch((e: Error) => receiveSankey({ data: null, error: e.message }));
+  }, [sankeyMode, financesVisited, orgId, receiveSankey]);
+
+  const sankeyContext = useMemo(() => ({ receive: receiveSankey, year, orgName: org?.name }), [receiveSankey, year, org?.name]);
   const data = useMemo(() => (rawData && year !== null ? filterByYear(rawData, year) : rawData), [rawData, year]);
 
   // A 200 with nothing to chart (org has no treasury account, no budget
@@ -115,7 +148,7 @@ export default function OrgPage({ orgId, initialOrg, initialSankey, initialError
   const tabKeys = useTabKeys<Tab>(TABS.map((t) => t.id), activeTab, openTab);
 
   return (
-    <>
+    <OrgSankeyContext.Provider value={sankeyContext}>
       <div data-org-type={isCommunity ? 'community' : 'gov'} style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
       <Nav />
       <PageHeader org={org} />
@@ -136,15 +169,14 @@ export default function OrgPage({ orgId, initialOrg, initialSankey, initialError
               <div className="fin-title">Follow the money. Have your say.</div>
             </div>
           </div>
-          {data && !noFinancialData ? (
-            // Plain-text summary of the same totals the chart visualizes — the
-            // D3 Sankey below is client-only (it reads `window`), so this is
-            // what gives crawlers and AI summarizers an actual number to quote.
-            <p style={{ fontSize: 16, color: 'var(--tm)', maxWidth: 640, margin: '0 0 20px', lineHeight: 1.6 }}>
-              {org?.name || 'This organization'} reports {fmt(data.revenue)} in revenue and {fmt(data.spending)} in
-              spending across the records below. Explore the flow from each revenue source to where it&apos;s spent.
-            </p>
-          ) : null}
+          {/* Plain-text summary of the totals the chart shows (for crawlers). When the
+              server streams the data, <SankeyDelivery> in the slot renders it, so it's in
+              the HTML; when the data is fetched here, render it directly. */}
+          {sankeyMode === 'stream'
+            ? sankeySlot
+            : rawData && !error
+              ? <FinanceSummary rawData={rawData} year={year} orgName={org?.name} />
+              : null}
           <div className="sankey-card">
             {years.length ? (
               <div className="sankey-years" role="group" aria-label="Filter by year">
@@ -239,6 +271,6 @@ export default function OrgPage({ orgId, initialOrg, initialSankey, initialError
         onDrill={drawer.drill}
         onTrace={drawer.trace}
       />
-    </>
+    </OrgSankeyContext.Provider>
   );
 }

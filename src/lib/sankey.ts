@@ -63,6 +63,19 @@ export function sanitizeSankeyData(data: SankeyData): SankeyData {
   };
 }
 
+/** Turns a raw /sankey gateway response into chart data. Used by both the server
+ *  (server-api.ts) and the browser (api.ts), so the two can't drift apart. The
+ *  gateway may wrap the tree as a JSON string in `sankeyJSON`. */
+export function parseSankeyResponse(raw: unknown): SankeyData {
+  if (raw == null) throw new Error('Server returned empty response');
+  const r = raw as { sankeyJSON?: unknown };
+  const data: SankeyData = typeof r.sankeyJSON === 'string' ? JSON.parse(r.sankeyJSON) : (raw as SankeyData);
+  if (!data || !data.revenue_data || !data.spending_data) {
+    throw new Error('Unexpected data shape. Got: ' + JSON.stringify(data).slice(0, 300));
+  }
+  return sanitizeSankeyData(data);
+}
+
 // ── Year filtering ──────────────────────────────────────────────────────────
 // The API returns every year in one payload. Leaves carry their ledger
 // `entries[]`, each with its own `date`; a leaf's `amount` is the sum of those
